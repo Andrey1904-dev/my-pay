@@ -17,7 +17,7 @@ import {
   WORK_END_MIN,
   WORK_START_MIN,
   addDays,
-  buildShift,
+  newShift,
   calendarGrid,
   dateKeyInTz,
   escapeHtml,
@@ -37,7 +37,7 @@ import {
   shiftTimeText,
   earnedNet, earnedNetLine, estimatedNet, netMoney, NET_ESTIMATE, TAX_NOTE,
   summarizeMonth, settlement, explainShift, reviseShift, type Slip,
-  totalPay,
+
   type FetchLike,
   type Settings,
   type ShiftRow,
@@ -339,7 +339,7 @@ class BotContext {
     const date = this.todayKey();
     // Use raw stored amounts and version: do not rewrite historical tariff snapshots.
     const current = await this.db.one<ShiftRow>("shifts", `user_id=eq.${link.user_id}&work_date=eq.${date}&select=*`);
-    let shift = buildShift(link.user_id, date, cases, current?.is_holiday ?? false, settings);
+    let shift = newShift(link.user_id, date, cases, current?.is_holiday ?? false, settings);
     if (current) {
       const revised = reviseShift(current, shift.cases);
       if (!revised) {
@@ -348,7 +348,7 @@ class BotContext {
       }
       shift = revised;
     }
-    const result = await this.db.rpc<{ status: string; shift?: ShiftRow }>("telegram_save_daily_total", {
+    const result = await this.db.rpc<{ status: string; shift?: ShiftRow }>("telegram_save_daily_v2", {
       p_update_id: updateId, p_chat_id: link.chat_id, p_user_id: link.user_id,
       p_date: date, p_expected: current?.updated_at ?? null, p_shift: shift,
     });
@@ -425,7 +425,7 @@ class BotContext {
     const head = `📦 <b>Сегодня · ${formatDateRu(today, { weekday: "short", day: "numeric", month: "long" })}</b>`;
     const scheduleLine = work === null ? "" : work ? "📅 По графику — рабочий день" : "📅 По графику — выходной";
     if (!shift) {
-      return [head, scheduleLine, "", `Предварительно за обычный выход без сдельщины: ${netMoney(totalPay(0, false, settings))}. ${NET_ESTIMATE}.`, "Смена за сегодня ещё не внесена. Напиши число чехлов — и я посчитаю заработок.", "", shiftTimeText(minutes)].filter((l, i, a) => l !== "" || (i > 0 && a[i - 1] !== "")).join("\n");
+      return [head, scheduleLine, "", `Предварительно за обычный выход без сдельщины: ${netMoney(newShift("", "", 0, false, settings).total_pay)}. ${NET_ESTIMATE}.`, "Смена за сегодня ещё не внесена. Напиши число чехлов — и я посчитаю заработок.", "", shiftTimeText(minutes)].filter((l, i, a) => l !== "" || (i > 0 && a[i - 1] !== "")).join("\n");
     }
     const deltaText = delta > 0 ? ` (+${integer(delta)})` : delta < 0 ? ` (−${integer(-delta)})` : "";
     const lines = [
@@ -509,7 +509,7 @@ class BotContext {
       settings.schedule_start
         ? `Осталось без записи по графику 2/2: ${s.remainingWorkDays} ${plural(s.remainingWorkDays, "смена", "смены", "смен")} до ${formatDateRu(to, { day: "numeric", month: "long" })}`
         : "График не задан — укажи начало графика в настройках приложения, чтобы учесть будущие смены",
-      `При средней смене ${netMoney(s.avg)} итог составит ≈ <b>${netMoney(s.forecast)}</b>`,
+      `При расчётной смене ${netMoney(s.projected)} итог составит ≈ <b>${netMoney(s.forecast)}</b>`,
       NET_ESTIMATE, TAX_NOTE,
     ];
     lines.push(`📅 Завтра: ${nextDayText(addDays(today, 1), settings)}`);
@@ -602,7 +602,7 @@ class BotContext {
     const lines = [
       "⚙️ <b>Настройки</b>",
       "",
-      `Ставка ${money(settings.base_pay)} · праздничная ${money(settings.holiday_pay)}`,
+      `Ставка ${money(newShift("", "", 0, false, settings).base_pay)} · праздничная ${money(newShift("", "", 0, true, settings).base_pay)}`,
       `Чехол ${money(settings.case_price)} × ${integer(settings.piece_percent)}%`,
       settings.schedule_start ? `График 2/2 с ${formatDateRu(settings.schedule_start, { day: "numeric", month: "long" })}` : "График 2/2 не задан",
       "",

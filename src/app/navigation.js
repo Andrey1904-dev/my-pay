@@ -53,6 +53,7 @@ export function bindEvents() {
   $("calendarWorkday").onchange = saveCalendarWorkday;
   $("editSelectedBtn").onclick = () => openShiftModal(state.selectedDate);
   ["modalCases", "modalHours", "modalBonus"].forEach(id => $(id).addEventListener("input", updateModal));
+  $("modalMeal").addEventListener("change", updateModal);
   $("modalHoliday").addEventListener("change", updateModal);
   $("modalSave").onclick = saveModal; $("modalDelete").onclick = deleteModal;
   $("clearMonthBtn").onclick = clearMonth;

@@ -39,9 +39,9 @@ describe("загрузка и модель", () => {
   test("приложение стартует без ошибок и публикует API", () => {
     const app = open();
     assert.deepEqual(app.errors, []);
-    assert.equal(app.MyPay.version, "1.15");
-    assert.equal(app.text("appVersion"), "V1.15");
-    assert.equal(app.text("brandVersion"), "V1.15", "версия в шапке рядом с названием");
+    assert.equal(app.MyPay.version, "1.16");
+    assert.equal(app.text("appVersion"), "V1.16");
+    assert.equal(app.text("brandVersion"), "V1.16", "версия в шапке рядом с названием");
     assert.match(app.text("brandVersion").trim(), /^V\d+(\.\d+)+$/);
     assert.equal(app.MyPay.cloudAvailable, false, "без SDK — локальный режим");
     assert.match(app.text("cloudNotice"), /локальном режиме/);
@@ -56,11 +56,11 @@ describe("загрузка и модель", () => {
     assert.match(read("index.html"), new RegExp(`script\\.js\\?v=${v.replace(".", "\\.")}"`));
     assert.match(read("sw.js"), new RegExp(`style\\.css\\?v=${v.replace(".", "\\.")}"`));
     assert.match(read("index.html"), new RegExp(`id="brandVersion">V${v.replace(".", "\\.")}<`));
-    assert.equal(v, "1.15");
-    assert.equal(JSON.parse(read("package.json")).version, "1.1.5");
+    assert.equal(v, "1.16");
+    assert.equal(JSON.parse(read("package.json")).version, "1.1.6");
     const lock = JSON.parse(read("package-lock.json"));
-    assert.equal(lock.version, "1.1.5");
-    assert.equal(lock.packages[""].version, "1.1.5");
+    assert.equal(lock.version, "1.1.6");
+    assert.equal(lock.packages[""].version, "1.1.6");
 
   });
 
@@ -77,8 +77,8 @@ describe("загрузка и модель", () => {
     assert.equal(Math.round(MyPay.total(1000, true) * 100) / 100, 6350);
     const s = MyPay.makeShift("1200.7", false, 300);
     assert.equal(s.cases, 1200);
-    assert.equal(Math.round(s.piece * 100) / 100, 2100);
-    assert.equal(Math.round(s.total * 100) / 100, 4815);
+    assert.equal(Math.round(s.piece * 100) / 100, 2415);
+    assert.equal(Math.round(s.total * 100) / 100, 5230.46);
   });
 
   test("normalizeSettings чинит мусор и сохраняет старый тариф 2150/7/20", () => {
@@ -156,12 +156,12 @@ describe("главный экран", () => {
     const app = open({ settings: { scheduleStart: TODAY } });
     app.input("casesInput", "350");
     assert.equal(app.MyPay.homeDirty, false, "change commits the draft locally");
-    assert.match(app.text("shiftTotal"), /2 633,93/);
+    assert.match(app.text("shiftTotal"), /2 801,26/);
     app.click("saveShiftBtn");
     await tick();
     const saved = JSON.parse(app.window.localStorage.getItem("myPayShifts"));
     assert.equal(saved[TODAY].cases, 350);
-    assert.equal(Math.round(saved[TODAY].total * 100) / 100, 3027.5);
+    assert.equal(Math.round(saved[TODAY].total * 100) / 100, 3219.84);
     assert.equal(app.MyPay.homeDirty, false);
     assert.match(app.text("homeMonthShifts"), /1/);
     assert.match(app.text("toast"), /Смена сохранена/);
@@ -187,8 +187,8 @@ describe("главный экран", () => {
     const app = open();
     app.$("holidayInput").checked = true;
     app.$("holidayInput").dispatchEvent(new app.window.Event("change", { bubbles: true }));
-    assert.match(app.text("holidayRateLabel"), /4 600/);
-    assert.match(app.text("shiftTotal"), /4 002/);
+    assert.match(app.text("holidayRateLabel"), /4 700,46/);
+    assert.match(app.text("shiftTotal"), /4 089,40/);
   });
 
   test("сохранённая смена за сегодня подставляется в поле при старте", () => {
@@ -225,7 +225,7 @@ describe("главный экран", () => {
       const x = new Date(now.getFullYear(), now.getMonth(), n);
       if (app2.MyPay.isWork(x) && !shifts[key(x)]) remaining++;
     }
-    assert.equal(f, Math.round((sum + 4317.84 * remaining) * 100) / 100);
+    assert.equal(f, Math.round((sum + 4527.96 * remaining) * 100) / 100);
   });
 });
 
@@ -251,11 +251,11 @@ describe("календарь и смены", () => {
     app.input("modalHours", "11");
     app.input("modalBonus", "500");
     app.input("modalNote", "переработка");
-    assert.match(app.text("modalTotal"), /4 363,05/);
+    assert.match(app.text("modalTotal"), /4 724,50/);
     app.click("modalSave");
     await tick();
     assert.equal(app.MyPay.state.shifts[k].cases, 1200);
-    assert.equal(Math.round(app.MyPay.state.shifts[k].total * 100) / 100, 5015);
+    assert.equal(Math.round(app.MyPay.state.shifts[k].total * 100) / 100, 5430.46);
     assert.deepEqual(plain(app.MyPay.state.extra.shiftMeta[k]), { hours: 11, bonus: 500, note: "переработка" });
     assert.ok(app.$("shiftModal").classList.contains("hidden"));
 
@@ -387,11 +387,11 @@ describe("выплаты", () => {
     assert.equal(salary.date.getDate(), 8);
     assert.equal(salary.days, 10);
     // Запись 31-го остаётся в прогнозе до наступления даты.
-    assert.equal(salary.expected, 9280);
+    assert.equal(salary.expected, 10368.88);
     state.extra.payday.advanceDay = 0; // скрытие отсчёта аванса не добавляет его в зарплату
-    assert.equal(paydayInfo(new Date(2026, 11, 29)).expected, 9280);
+    assert.equal(paydayInfo(new Date(2026, 11, 29)).expected, 10368.88);
     state.extra.payday.advanceDay = 23;
-    assert.equal(advance.expected + salary.expected, 4165 * 2 + 6350 + 300);
+    assert.equal(advance.expected + salary.expected, 16068.88);
     assert.equal(paydayInfo(new Date(2027, 0, 8)).days, 0);
     assert.equal(paydayInfo(new Date(2027, 0, 9)).expected, 1900);
     assert.equal(paydayInfo(new Date(2026, 8, 29)).expected, 0);
@@ -402,7 +402,7 @@ describe("выплаты", () => {
     app.MyPay.state.shifts = { "2028-02-29": app.MyPay.makeShift(1000, true) };
     const p = app.MyPay.paydayInfo(new Date(2028, 1, 29));
     assert.equal(p.date.getMonth(), 2); assert.equal(p.date.getDate(), 8);
-    assert.equal(p.days, 8); assert.equal(p.expected, 6350);
+    assert.equal(p.days, 8); assert.equal(p.expected, 6712.96);
     const custom = app.MyPay.normalizeExtra({ payday: { advanceDay: 22, salaryDay: 9 } });
     assert.deepEqual(plain(custom.payday), { advanceDay: 22, salaryDay: 9 });
   });
@@ -412,7 +412,7 @@ describe("настройки, тема, резервные копии", () => {
   test("настройки сохраняются и пересчитывают экран", async () => {
     const app = open();
     app.MyPay.openSettings();
-    assert.equal(app.$("settingHoliday").value, "4600");
+    assert.equal(app.$("settingHoliday").value, "4700.46");
     app.input("settingBase", "3000");
     app.input("settingHoliday", "4500");
     app.input("settingPrice", "2");

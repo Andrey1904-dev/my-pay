@@ -109,7 +109,7 @@ export function createFakeBackend({ tables = {}, telegramFail = false } = {}) {
       if (telegramFail) return respond({ ok: false, description: "boom" }, 500);
       return respond({ ok: true, result: { message_id: telegramCalls.length } });
     }
-    if (url.pathname === "/rest/v1/rpc/telegram_save_daily_total") {
+    if (url.pathname === "/rest/v1/rpc/telegram_save_daily_v2") {
       const p = body;
       if (!table("telegram_links").some(r => r.user_id === p.p_user_id && r.chat_id === p.p_chat_id)) return respond({ message: "not linked" }, 403);
       const ledger = table("telegram_processed_updates");

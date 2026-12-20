@@ -284,7 +284,7 @@ export async function cloudLoad() {
       currentProfile = profileResult.data || null;
       saveShiftVersions(userId, Object.fromEntries((shiftsResult.data || []).map(row => [row.work_date, row.updated_at])));
       state.shifts = Object.fromEntries((shiftsResult.data || []).filter(x => isDateKey(x.work_date)).map(x => [x.work_date,
-        correctLegacyShift({ rate: x.piece_rate, cases: num(x.cases), holiday: !!x.is_holiday, base: num(x.base_pay), piece: num(x.piece_pay), total: num(x.total_pay) })]));
+        correctLegacyShift({ model: x.pay_model, rate: x.piece_rate, cases: num(x.cases), holiday: !!x.is_holiday, base: num(x.base_pay), piece: num(x.piece_pay), total: num(x.total_pay) })]));
       state.extra = normalizeExtra(extraResult.data?.payload || { theme: state.extra.theme });
       rememberExtra();
       save(true); applyTheme(); syncHomeInputsFromCloud(); hideCloudNotice(); renderAll();
@@ -330,7 +330,7 @@ export async function cloudSaveProfile(name) {
 }
 
 export function shiftPayload(date, shift) {
-  return { user_id: currentUser.id, work_date: date, cases: num(shift.cases), is_holiday: !!shift.holiday, base_pay: num(shift.base), piece_pay: num(shift.piece), total_pay: num(shift.total), piece_rate: shift.rate ?? null };
+  return { user_id: currentUser.id, work_date: date, cases: num(shift.cases), is_holiday: !!shift.holiday, base_pay: num(shift.base), piece_pay: num(shift.piece), total_pay: num(shift.total), ...(shift.model ? { pay_model: shift.model } : {}), piece_rate: shift.rate ?? null };
 }
 
 export async function cloudSaveShift(date, shift) {
@@ -397,7 +397,7 @@ function showShiftConflict(op, server) {
       saveShiftVersions(op.userId, versions);
       saveQueue(local ? q.map(x => x.id === op.id ? { ...x, expected: server?.updated_at ?? null } : x) : q.filter(x => x.id !== op.id));
       if (!local) {
-        if (server) state.shifts[op.date] = correctLegacyShift({ rate: server.piece_rate, cases: num(server.cases), holiday: !!server.is_holiday, base: num(server.base_pay), piece: num(server.piece_pay), total: num(server.total_pay) });
+        if (server) state.shifts[op.date] = correctLegacyShift({ model: server.pay_model, rate: server.piece_rate, cases: num(server.cases), holiday: !!server.is_holiday, base: num(server.base_pay), piece: num(server.piece_pay), total: num(server.total_pay) });
         else delete state.shifts[op.date];
         save(); syncHomeInputsFromCloud(); renderAll();
       }

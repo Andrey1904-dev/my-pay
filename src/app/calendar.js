@@ -5,7 +5,7 @@ import { workNow } from './utils.js';
 // Календарь, редактирование, удаление и восстановление смен.
 import { save, state } from './state.js';
 import { $, dateKey, dateText, fromKey, integer, money, num, plural, todayKey } from './utils.js';
-import { makeShift, bonusFor, details, isWork } from './pay.js';
+import { fixedPreview, makeShift, bonusFor, details, isWork } from './pay.js';
 import { renderInsights, renderStats } from './stats.js';
 import { renderModalTemplates } from './templates.js';
 import { closeModal, confirmAction, openModal, showToast } from './dialogs.js';
@@ -62,10 +62,11 @@ export function openShiftModal(k) {
   const s = state.shifts[k], m = state.extra.shiftMeta?.[k] || {};
   $("modalDate").textContent = dateText(fromKey(k), { weekday: "long", day: "numeric", month: "long" });
   $("modalCases").value = s ? String(s.cases ?? "") : "";
+  $("modalMeal").checked = s?.model?.meal ?? true;
   $("modalHoliday").disabled = !!s;
   $("modalHoliday").checked = !!s?.holiday;
   $("modalHours").value = m.hours ?? 11; $("modalBonus").value = s ? bonusFor(s) : m.bonus ?? 0; $("modalNote").value = m.note ?? "";
-  $("modalHolidayRate").textContent = money(s?.holiday ? s.base : state.settings.holidayPay);
+  $("modalHolidayRate").textContent = money(s?.holiday ? s.base : fixedPreview(true));
   $("modalDelete").classList.toggle("hidden", !s);
   renderModalTemplates(); updateModal(); openModal("shiftModal");
   setTimeout(() => $("modalCases").focus(), 80);
@@ -80,18 +81,19 @@ export function modalInputs() {
 
 export function updateModal() {
   const { cases, holiday, bonus, hours } = modalInputs();
-  const shift = makeShift(cases, holiday, bonus, state.shifts[state.modalDate]);
+  const shift = makeShift(cases, holiday, bonus, state.shifts[state.modalDate], $("modalMeal").checked);
+  $("mealRow").classList.toggle("hidden", !shift?.model);
   $("modalDetails").textContent = shift ? details(shift) : "Нет сохранённого тарифа. Изменение недоступно";
   if (!shift) { $("modalTotal").textContent = "—"; $("modalHourly").textContent = ""; return; }
   const sum = shift.total;
   $("modalTotal").textContent = netMoney(sum);
-  $("modalHourly").textContent = hours ? `≈ ${money(sum / hours)} в час по тарифу` : "Укажи часы, чтобы увидеть доход в час";
+  $("modalHourly").textContent = hours ? `≈ ${netMoney(sum / hours)} в час по тарифу` : "Укажи часы, чтобы увидеть доход в час";
 }
 
 export async function saveModal() {
   const k = state.modalDate; if (!k) return;
   const { cases, holiday, bonus, hours, note } = modalInputs();
-  const v = makeShift(cases, holiday, bonus, state.shifts[k]), previous = state.shifts[k], previousMeta = state.extra.shiftMeta[k];
+  const v = makeShift(cases, holiday, bonus, state.shifts[k], $("modalMeal").checked), previous = state.shifts[k], previousMeta = state.extra.shiftMeta[k];
   if (!v) return showToast("Нет сохранённого тарифа. Смена не изменена");
   state.shifts[k] = v; state.extra.shiftMeta[k] = { hours, bonus, note }; save();
   if (accountId() && !await cloudSaveShift(k, v)) {

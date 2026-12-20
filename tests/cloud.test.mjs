@@ -167,7 +167,7 @@ test('Telegram writes are read by PWA; PWA writes are replaced by Telegram in th
   await bot(telegramRequest(messageUpdate('500')));
   assert.equal(backend.db.shifts.length,1);
   assert.equal(backend.db.shifts[0].cases,500);
-  assert.equal(backend.db.shifts[0].total_pay,3290);
+  assert.equal(backend.db.shifts[0].total_pay,3521.71);
   const reloaded=await open(backend,{storage:storage(app)}); await tick(30);
   assert.equal(reloaded.MyPay.state.shifts[key()].cases,500);
 });
@@ -196,9 +196,9 @@ test('comparison uses a historical PWA snapshot and Telegram update remains visi
   const env={TELEGRAM_BOT_TOKEN:'123:ABC',TELEGRAM_WEBHOOK_SECRET:'s3cret',SUPABASE_URL:'https://fake.test',SUPABASE_SERVICE_ROLE_KEY:'service'};
   const bot=createBotHandler({env:k=>env[k],fetch:backend.fetch,now:()=>new Date(`${key()}T08:00:00Z`)});
   await bot(telegramRequest(messageUpdate('1000')));
-  assert.match(backend.lastText().replace(/\u00a0/g,' '),/На 143,55 ₽ больше прошлой смены/);
+  assert.match(backend.lastText().replace(/\u00a0/g,' '),/На 459,33 ₽ больше прошлой смены/);
   const reloaded=await open(backend,{storage:storage(app)});await tick(30);
-  assert.equal(reloaded.MyPay.state.shifts[key()].total,4165);
+  assert.equal(reloaded.MyPay.state.shifts[key()].total,4527.96);
   assert.equal(reloaded.MyPay.state.shifts[previous].total,4000);
   assert.equal(backend.db.shifts.length,2);
 });

@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 
 import {
   MAIN_KEYBOARD, parseInput, isWorkDay, summarizeMonth, dateKeyInTz, minutesInTz, money, plural, motivation,
-  shiftTimeText, totalPay, buildShift, normalizeSettings, DEFAULT_SETTINGS, addDays, daysBetween,
+  shiftTimeText, totalPay, newShift, buildShift, normalizeSettings, DEFAULT_SETTINGS, addDays, daysBetween,
   correctLegacyShift, piecePay, bar, calendarGrid, shiftMonthKey,
 } from "../supabase/functions/_shared/mypay.ts";
 import { createBotHandler, HELP_TEXT } from "../supabase/functions/telegram-mypay/bot.ts";
@@ -476,7 +476,7 @@ describe('итог за смену без inline-действий', () => {
   test('конфликт после чтения не перезаписывает PWA', async () => {
     const b = linkedBackend(); await send(makeBot(b),'500');
     const wrapped = { ...b, fetch:async (url,init) => {
-      if (String(url).endsWith('/rpc/telegram_save_daily_total')) Object.assign(b.db.shifts[0],{ cases:900,updated_at:'pwa-new-version' });
+      if (String(url).endsWith('/rpc/telegram_save_daily_v2')) Object.assign(b.db.shifts[0],{ cases:900,updated_at:'pwa-new-version' });
       return b.fetch(url,init);
     } };
     await send(makeBot(wrapped),'700');
@@ -485,7 +485,7 @@ describe('итог за смену без inline-действий', () => {
   });
 
   test('ошибки записи и настроек не уничтожают сохранённую смену и не дают успех', async () => {
-    for (const part of ['/rpc/telegram_save_daily_total','/rest/v1/settings']) {
+    for (const part of ['/rpc/telegram_save_daily_v2','/rest/v1/settings']) {
       const b = linkedBackend(); await send(makeBot(b),'500'); const saved = structuredClone(b.db.shifts);
       const bot = createBotHandler({ env:k=>ENV[k], now:()=>NOW, logError:()=>{}, fetch:(url,init) => String(url).includes(part) ? new Response('error',{status:500}) : b.fetch(url,init) });
       await send(bot,'700');
@@ -628,8 +628,8 @@ import { earnedNetLine, settlement } from "../supabase/functions/_shared/mypay.t
 test("Один набор смен в собранном PWA и обработчике Telegram", async t => {
   const settings = { ...DEFAULT_SETTINGS, schedule_start: "2026-09-01", user_id: USER };
   const rows = [
-    buildShift(USER, "2026-09-10", 100, false, settings),
-    buildShift(USER, "2026-09-20", 101, false, settings),
+    newShift(USER, "2026-09-10", 100, false, settings),
+    newShift(USER, "2026-09-20", 101, false, settings),
   ];
   const app = loadApp({ now: NOW.toISOString(), settings: { scheduleStart: settings.schedule_start } });
   t.after(() => app.close());
@@ -643,17 +643,17 @@ test("Один набор смен в собранном PWA и обработч
     api.state.shifts[r.work_date] = shift;
   }
   api.renderAll();
-  assert.equal(text("monthTotal"), "4 508,12 ₽");
-  assert.equal(text("monthForecast"), "9 016,25 ₽");
+  assert.equal(text("monthTotal"), "4 728,83 ₽");
+  assert.equal(text("monthForecast"), "9 459,42 ₽");
   assert.match(text("slipSummary"), /оценка при 13%/);
-  const holiday = buildShift(USER,"2026-09-30",101,true,settings);
+  const holiday = newShift(USER,"2026-09-30",101,true,settings);
   holiday.total_pay += 100;
   rows.push(holiday);
   api.state.shifts[holiday.work_date] = api.makeShift(101,true,100);
   api.renderAll();
-  assert.equal(text("monthForecast"), "11 004,96 ₽");
-  assert.equal(text("monthTotal"), "4 508,12 ₽");
-  assert.equal(api.paydayInfo().expected,3281.75);
+  assert.equal(text("monthForecast"), "11 447,37 ₽");
+  assert.equal(text("monthTotal"), "4 728,83 ₽");
+  assert.equal(api.paydayInfo().expected,3535.44);
   const extra = { slips: {} };
   const b = linkedBackend({settings:[settings],shifts:rows,user_app_data:[{user_id:USER,payload:extra}]});
   const bot = makeBot(b);
@@ -681,7 +681,7 @@ test("Один набор смен в собранном PWA и обработч
     if (r.cases === 101 && !r.is_holiday) {
       assert.match(day.text("todayBadge"),/Выходной · смена внесена/);
       assert.match(response,/выходной/);
-      assert.equal(r.base_pay,2415);
+      assert.equal(r.base_pay,2515.46);
     }
     if (r.is_holiday) assert.match(response,/Премия учтена/);
   }
@@ -697,7 +697,7 @@ test("Исторический тариф, премия и неполная за
   api.openShiftModal(k);
   app.input("modalCases",102);
   await api.saveModal();
-  assert.equal(api.state.shifts[k].total,4878.50);
+  assert.equal(api.state.shifts[k].total,5005.74);
   delete api.state.shifts[k].rate;
   api.openShiftModal(k);
   app.input("modalCases",103);
@@ -744,7 +744,7 @@ test("Декабрь и январь: сайт, /month и /forecast раздел
     user_id:USER,work_date,cases:100,is_holiday:false,base_pay:95858,piece_pay:1750,total_pay:97608,
   }));
   const backend=linkedBackend({shifts,user_app_data:[{user_id:USER,payload:extra}],
-    settings:[settingsRow({schedule_start:"2026-12-01"})]});
+    settings:[{...DEFAULT_SETTINGS,user_id:USER,schedule_start:"2026-12-01"}]});
   const app=loadApp({now:now.toISOString(),extra,settings:{scheduleStart:"2026-12-01"},
     shifts:Object.fromEntries(shifts.map(r=>[r.work_date,{cases:r.cases,base:r.base_pay,piece:r.piece_pay,total:r.total_pay,holiday:false}]))});
   t.after(()=>app.close());
@@ -801,10 +801,31 @@ test("Итоги без начислений в карточках, календ
   app.MyPay.openShiftModal(TODAY);
   for(const id of ["homeMonthTotal","shiftTotal","monthTotal","modalTotal","selectedMoney","recordShift","avgShift"])
     assert.equal(app.text(id),"2 254,82 ₽",id);
-  assert.equal(app.text("homeForecast"),"6 764,47 ₽");
+  assert.equal(app.text("homeForecast"),"6 985,41 ₽");
   for(const id of ["homeScreen","statsScreen","calendarScreen","shiftModal"])
     assert.doesNotMatch(clean(app.$(id).innerHTML),/2 591,75 ₽|7 775,25 ₽|До НДФЛ|сделка 176,75/i);
   assert.equal(JSON.parse(app.window.localStorage.myPayShifts)[TODAY].total,2591.75);
-  assert.equal(app.MyPay.monthForecast(),7775.25);
+  assert.equal(app.MyPay.monthForecast(),8029.21);
   assert.equal(app.text("perCase"),"1,75 ₽");
+});
+
+test("Модель листка: питание, праздничный выход, обычная правка и старый тариф",async t=>{
+  const app=loadApp({now:NOW.toISOString()});
+  t.after(()=>app.close());
+  const api=app.MyPay;
+  const ordinary=newShift(USER,TODAY,101,false,DEFAULT_SETTINGS);
+  assert.equal(ordinary.total_pay,2718.73);
+  assert.equal(newShift(USER,TODAY,101,true,DEFAULT_SETTINGS).total_pay,4903.73);
+  assert.equal(newShift(USER,TODAY,101,false,{...DEFAULT_SETTINGS,base_pay:3000}).total_pay,3176.75);
+  api.openShiftModal(TODAY);
+  app.input("modalCases",101);
+  app.$("modalMeal").checked=false;
+  await api.saveModal();
+  const saved=api.state.shifts[TODAY];
+  assert.equal(saved.total,2388.26);
+  assert.equal(saved.model.meal,false);
+  Object.assign(api.state.settings,{basePay:5000,casePrice:12});
+  assert.equal(api.makeShift(102,false,undefined,saved).total,2390.28);
+  assert.equal(api.makeShift(102,false,undefined,{cases:101,base:2415,holiday:false,piece:176.75,rate:1.75,total:2591.75}).total,2593.5);
+  assert.deepEqual(app.errors,[]);
 });

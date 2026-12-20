@@ -1,3 +1,4 @@
+import { fixedPreview } from './pay.js';
 import { cleanDisplayName, greetingName } from './greeting.js';
 import { accountId } from './cloud.js';
 // Редактирование тарифов и графика.
@@ -11,7 +12,7 @@ export function openSettings() {
   const s = state.settings;
   $("settingDisplayName").value = state.extra.displayName;
   $("settingDisplayName").placeholder = greetingName() || "Например, Андрей";
-  $("settingBase").value = s.basePay; $("settingHoliday").value = s.holidayPay; $("settingPrice").value = s.casePrice;
+  $("settingBase").value = fixedPreview(false); $("settingHoliday").value = fixedPreview(true); $("settingPrice").value = s.casePrice;
   $("settingPercent").value = s.percent; $("settingStart").value = s.scheduleStart;
   $("settingAdvanceDay").value = state.extra.payday?.advanceDay || ""; $("settingSalaryDay").value = state.extra.payday?.salaryDay || "";
   openModal("settingsModal");
@@ -20,7 +21,9 @@ export function openSettings() {
 export async function saveSettings() {
   const before = settingsPayload();
   state.settings = normalizeSettings({
-    basePay: $("settingBase").value, holidayPay: $("settingHoliday").value, casePrice: $("settingPrice").value,
+    basePay: Number($("settingBase").value) === fixedPreview(false) ? state.settings.basePay : $("settingBase").value,
+    holidayPay: Number($("settingHoliday").value) === fixedPreview(true) ? state.settings.holidayPay : $("settingHoliday").value,
+    casePrice: $("settingPrice").value,
     percent: $("settingPercent").value, scheduleStart: $("settingStart").value || state.settings.scheduleStart
   });
   const payday = { advanceDay: clamp(Math.round(num($("settingAdvanceDay").value, 0)), 0, 31), salaryDay: clamp(Math.round(num($("settingSalaryDay").value, 0)), 0, 31) };

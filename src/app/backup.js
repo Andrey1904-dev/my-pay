@@ -26,7 +26,7 @@ export function parseBackup(text) {
     if (!isDateKey(date) || !raw || typeof raw !== "object") continue;
     const shift = { cases: Math.max(0, Math.floor(num(raw.cases))), holiday: !!raw.holiday, bonus: Math.max(0, num(raw.bonus)) };
     if ([raw.base, raw.piece, raw.total].every(v => typeof v === "number" && Number.isFinite(v) && v >= 0) && raw.total + .01 >= raw.base + raw.piece) {
-      Object.assign(shift, { ...(Number.isFinite(raw.rate) ? {rate: raw.rate} : {}), base: raw.base, piece: raw.piece, total: raw.total });
+      Object.assign(shift, { ...(raw.model?.v === 2 ? {model: raw.model} : {}), ...(Number.isFinite(raw.rate) ? {rate: raw.rate} : {}), base: raw.base, piece: raw.piece, total: raw.total });
     }
     shifts[date] = shift;
   }
@@ -48,7 +48,7 @@ export async function restoreBackup(parsed) {
   for (const [date, shift] of Object.entries(parsed.shifts)) {
     const meta = state.extra.shiftMeta[date] || {};
     const value = {
-      rate: shift.rate, cases: shift.cases, holiday: shift.holiday, base: shift.base, piece: shift.piece, total: shift.total
+      model: shift.model, rate: shift.rate, cases: shift.cases, holiday: shift.holiday, base: shift.base, piece: shift.piece, total: shift.total
     };
     state.shifts[date] = value;
     state.extra.shiftMeta[date] = { ...meta, bonus: Math.max(0, value.total - value.base - value.piece) };

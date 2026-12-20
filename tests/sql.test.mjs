@@ -96,6 +96,28 @@ test('daily total SQL: service-only, atomic deduplication, compare-and-swap and 
       await assert.rejects(db.query('select * from public.telegram_processed_updates'),/permission denied/);
       await db.exec('reset role');
     }
+    const legacy = (await db.query('select * from public.shifts')).rows;
+    await db.exec(read('supabase/updates/20261221_pay_model.sql'));
+    assert.deepEqual((await db.query('select * from public.shifts')).rows,legacy.map(r=>({...r,pay_model:null})));
+    await db.exec('set role authenticated');
+    await assert.rejects(db.query("select public.telegram_save_daily_v2(11,111,null,null,null,null)"),/permission denied/);
+    await db.exec('reset role; set role service_role');
+    assert.equal((await rpc(11,updated.shift.updated_at)).status,'updated');
+    const daily = async (id, expected, row) => (await db.query(
+      "select public.telegram_save_daily_v2($1,111,$2,'2026-10-26',$3,$4) as result",
+      [id,a,expected,JSON.stringify(row)])).rows[0].result;
+    const fresh = {...sh,base_pay:2515.46,piece_pay:2415,total_pay:4930.46,pay_model:{v:2,meal:true,revision:1}};
+    const created = await daily(12,null,fresh);
+    assert.deepEqual(created.shift.pay_model,fresh.pay_model);
+    assert.equal((await daily(12,null,fresh)).status,'duplicate');
+    await db.exec('reset role');
+    await assert.rejects(db.exec("update public.shifts set cases=1 where work_date='2026-10-26'"),/Refresh client/);
+    await assert.rejects(db.exec("update public.shifts set pay_model=null where work_date='2026-10-26'"),/Refresh client/);
+    await assert.rejects(db.query("select public.telegram_save_daily_total(13,111,$1,'2026-10-26',$2,$3)",[a,created.shift.updated_at,JSON.stringify({...sh,cases:500})]),/Refresh client/);
+    const changed = await daily(14,created.shift.updated_at,{...fresh,cases:0,total_pay:2515.46,piece_pay:0,pay_model:{...fresh.pay_model,revision:2}});
+    assert.equal(changed.shift.pay_model.revision,2);
+    assert.equal((await daily(15,created.shift.updated_at,fresh)).status,'conflict');
+    assert.equal((await db.query("select pay_model from public.shifts where work_date='2026-10-25'")).rows[0].pay_model,null);
     await db.exec(`delete from auth.users where id='${a}'`);
     assert.equal((await db.query('select * from public.telegram_processed_updates')).rows.length,0);
     assert.equal((await db.query('select * from public.telegram_reminder_deliveries')).rows.length,0);

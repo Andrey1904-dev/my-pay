@@ -62,6 +62,22 @@
   function totalPay(cases, isHoliday, s) {
     return round2(basePay(isHoliday, s) + piecePay(cases, s));
   }
+  function pricedV2(row, meal, revision, bonus) {
+    const fixed = (row.is_holiday ? 3800 : 1900) + (meal ? 287.36 : 0);
+    const base2 = round2(fixed * 1.15);
+    const gross = round2((fixed + round2(row.cases * row.piece_rate)) * 1.15);
+    return {
+      ...row,
+      base_pay: base2,
+      piece_pay: round2(gross - base2),
+      total_pay: round2(gross + bonus),
+      pay_model: { v: 2, meal, revision }
+    };
+  }
+  function newShift(userId, date, cases, holiday, s, meal = true) {
+    const row = buildShift(userId, date, cases, holiday, s);
+    return row.base_pay === fixedPart(holiday) ? pricedV2(row, meal, 1, 0) : row;
+  }
   function buildShift(userId, workDate, cases, isHoliday, s) {
     const c = Math.max(0, Math.min(MAX_CASES, Math.round(num(cases))));
     return {
@@ -111,8 +127,9 @@
     for (let k = todayKey2; k <= to; k = addDays(k, 1)) {
       if (!saved.has(k) && isWorkDay(k, s)) remainingWorkDays++;
     }
-    const forecast = shifts || scheduled.length ? round2(total2 + planned + remainingWorkDays * avg) : null;
-    return { shifts, cases, total: total2, avg, best, forecast, planned, remainingWorkDays };
+    const projected = shifts ? newShift("", "", cases / shifts, false, s).total_pay : 0;
+    const forecast = shifts || scheduled.length ? round2(total2 + planned + remainingWorkDays * projected) : null;
+    return { shifts, cases, total: total2, projected, avg, best, forecast, planned, remainingWorkDays };
   }
   function sumPay(rows) {
     return rows.reduce((sum, r) => sum + Math.round(round2(num(r.total_pay)) * 100), 0) / 100;
@@ -120,8 +137,12 @@
   function bonusOf(r) {
     return round2(r.total_pay - r.base_pay - r.piece_pay);
   }
-  function reviseShift(r, cases, bonus = bonusOf(r)) {
+  function reviseShift(r, cases, bonus = bonusOf(r), meal = r.pay_model?.meal) {
     if (![r.base_pay, r.piece_pay, r.total_pay, r.cases, bonus, bonusOf(r)].every((v) => Number.isFinite(v) && v >= 0)) return null;
+    if (r.pay_model) {
+      if (r.pay_model.v !== 2 || typeof meal !== "boolean" || r.piece_rate == null || !Number.isFinite(r.piece_rate) || r.piece_rate < 0) return null;
+      return pricedV2({ ...r, cases }, meal, r.pay_model.revision + 1, round2(bonus));
+    }
     let piece2 = r.piece_pay;
     if (cases !== r.cases) {
       if (r.piece_rate == null || !Number.isFinite(r.piece_rate) || r.piece_rate < 0) return null;
@@ -130,6 +151,7 @@
     return { ...r, cases, piece_pay: piece2, total_pay: round2(r.base_pay + piece2 + round2(bonus)) };
   }
   function fixedDetails(row) {
+    if (row.pay_model?.v === 2) return { raw: row.is_holiday ? 3800 : 1900, district: round2(row.base_pay - (row.is_holiday ? 3800 : 1900) - (row.pay_model.meal ? 287.36 : 0)) };
     if (typeof row.is_holiday !== "boolean" || row.base_pay !== fixedPart(row.is_holiday)) return null;
     const raw = row.is_holiday ? PAY.holidayBase : PAY.base;
     return { raw, district: round2(row.base_pay - raw - PAY.lunch) };
@@ -422,23 +444,26 @@
       base_pay: s.base,
       piece_pay: s.piece,
       total_pay: s.total,
+      pay_model: s.model,
       piece_rate: s.rate
     };
   }
   var piece = (cases) => piecePay(cases, rates());
   var base = (holiday) => round2(holiday ? rates().holiday_pay : rates().base_pay);
   var total = (cases, holiday) => round2(base(holiday) + piece(cases));
+  var fixedPreview = (holiday) => newShift("", "", 0, holiday, rates()).base_pay;
   var bonusFor = (s) => bonusOf(asRow(s));
   var details = (s) => explainShift(asRow(s));
   var correctLegacyShift = (s) => s;
-  function makeShift(cases, holiday, bonus, old) {
+  function makeShift(cases, holiday, bonus, old, meal) {
     cases = Math.max(0, Math.floor(num2(cases)));
     const settings = rates();
     if (old && old.holiday !== !!holiday) return null;
-    const r = old ? reviseShift(asRow(old), cases, bonus) : buildShift("", "", cases, !!holiday, settings);
+    const r = old ? reviseShift(asRow(old), cases, bonus, meal) : newShift("", "", cases, !!holiday, settings, meal);
     if (!r) return null;
     const rate = r.piece_rate;
     return {
+      ...r.pay_model ? { model: r.pay_model } : {},
       cases: r.cases,
       holiday: r.is_holiday,
       base: r.base_pay,
@@ -952,12 +977,13 @@
     const s = state.shifts[k], m = state.extra.shiftMeta?.[k] || {};
     $("modalDate").textContent = dateText(fromKey(k), { weekday: "long", day: "numeric", month: "long" });
     $("modalCases").value = s ? String(s.cases ?? "") : "";
+    $("modalMeal").checked = s?.model?.meal ?? true;
     $("modalHoliday").disabled = !!s;
     $("modalHoliday").checked = !!s?.holiday;
     $("modalHours").value = m.hours ?? 11;
     $("modalBonus").value = s ? bonusFor(s) : m.bonus ?? 0;
     $("modalNote").value = m.note ?? "";
-    $("modalHolidayRate").textContent = money2(s?.holiday ? s.base : state.settings.holidayPay);
+    $("modalHolidayRate").textContent = money2(s?.holiday ? s.base : fixedPreview(true));
     $("modalDelete").classList.toggle("hidden", !s);
     renderModalTemplates();
     updateModal();
@@ -975,7 +1001,8 @@
   }
   function updateModal() {
     const { cases, holiday, bonus, hours } = modalInputs();
-    const shift = makeShift(cases, holiday, bonus, state.shifts[state.modalDate]);
+    const shift = makeShift(cases, holiday, bonus, state.shifts[state.modalDate], $("modalMeal").checked);
+    $("mealRow").classList.toggle("hidden", !shift?.model);
     $("modalDetails").textContent = shift ? details(shift) : "\u041D\u0435\u0442 \u0441\u043E\u0445\u0440\u0430\u043D\u0451\u043D\u043D\u043E\u0433\u043E \u0442\u0430\u0440\u0438\u0444\u0430. \u0418\u0437\u043C\u0435\u043D\u0435\u043D\u0438\u0435 \u043D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u043D\u043E";
     if (!shift) {
       $("modalTotal").textContent = "\u2014";
@@ -984,13 +1011,13 @@
     }
     const sum = shift.total;
     $("modalTotal").textContent = netMoney(sum);
-    $("modalHourly").textContent = hours ? `\u2248 ${money2(sum / hours)} \u0432 \u0447\u0430\u0441 \u043F\u043E \u0442\u0430\u0440\u0438\u0444\u0443` : "\u0423\u043A\u0430\u0436\u0438 \u0447\u0430\u0441\u044B, \u0447\u0442\u043E\u0431\u044B \u0443\u0432\u0438\u0434\u0435\u0442\u044C \u0434\u043E\u0445\u043E\u0434 \u0432 \u0447\u0430\u0441";
+    $("modalHourly").textContent = hours ? `\u2248 ${netMoney(sum / hours)} \u0432 \u0447\u0430\u0441 \u043F\u043E \u0442\u0430\u0440\u0438\u0444\u0443` : "\u0423\u043A\u0430\u0436\u0438 \u0447\u0430\u0441\u044B, \u0447\u0442\u043E\u0431\u044B \u0443\u0432\u0438\u0434\u0435\u0442\u044C \u0434\u043E\u0445\u043E\u0434 \u0432 \u0447\u0430\u0441";
   }
   async function saveModal() {
     const k = state.modalDate;
     if (!k) return;
     const { cases, holiday, bonus, hours, note } = modalInputs();
-    const v = makeShift(cases, holiday, bonus, state.shifts[k]), previous = state.shifts[k], previousMeta = state.extra.shiftMeta[k];
+    const v = makeShift(cases, holiday, bonus, state.shifts[k], $("modalMeal").checked), previous = state.shifts[k], previousMeta = state.extra.shiftMeta[k];
     if (!v) return showToast("\u041D\u0435\u0442 \u0441\u043E\u0445\u0440\u0430\u043D\u0451\u043D\u043D\u043E\u0433\u043E \u0442\u0430\u0440\u0438\u0444\u0430. \u0421\u043C\u0435\u043D\u0430 \u043D\u0435 \u0438\u0437\u043C\u0435\u043D\u0435\u043D\u0430");
     state.shifts[k] = v;
     state.extra.shiftMeta[k] = { hours, bonus, note };
@@ -1117,7 +1144,7 @@
     $("holidayChip").classList.toggle("hidden", !holiday);
     $("perCase").textContent = shift.rate == null ? "\u2014" : money2(shift.rate);
     $("perThousand").textContent = shift.rate == null ? "\u2014" : money2(shift.rate * 1e3);
-    $("holidayRateLabel").textContent = money2(savedShift?.holiday ? savedShift.base : state.settings.holidayPay);
+    $("holidayRateLabel").textContent = money2(savedShift?.holiday ? savedShift.base : fixedPreview(true));
     const now = workNow();
     const badge = $("todayBadge"), work = isWork(now);
     badge.textContent = work ? "\u0420\u0430\u0431\u043E\u0442\u0430" : savedShift ? "\u0412\u044B\u0445\u043E\u0434\u043D\u043E\u0439 \xB7 \u0441\u043C\u0435\u043D\u0430 \u0432\u043D\u0435\u0441\u0435\u043D\u0430" : "\u0412\u044B\u0445\u043E\u0434\u043D\u043E\u0439";
@@ -1595,7 +1622,7 @@
         saveShiftVersions(userId, Object.fromEntries((shiftsResult.data || []).map((row) => [row.work_date, row.updated_at])));
         state.shifts = Object.fromEntries((shiftsResult.data || []).filter((x) => isDateKey(x.work_date)).map((x) => [
           x.work_date,
-          correctLegacyShift({ rate: x.piece_rate, cases: num2(x.cases), holiday: !!x.is_holiday, base: num2(x.base_pay), piece: num2(x.piece_pay), total: num2(x.total_pay) })
+          correctLegacyShift({ model: x.pay_model, rate: x.piece_rate, cases: num2(x.cases), holiday: !!x.is_holiday, base: num2(x.base_pay), piece: num2(x.piece_pay), total: num2(x.total_pay) })
         ]));
         state.extra = normalizeExtra(extraResult.data?.payload || { theme: state.extra.theme });
         rememberExtra();
@@ -1650,7 +1677,7 @@
     return !error;
   }
   function shiftPayload(date, shift) {
-    return { user_id: currentUser.id, work_date: date, cases: num2(shift.cases), is_holiday: !!shift.holiday, base_pay: num2(shift.base), piece_pay: num2(shift.piece), total_pay: num2(shift.total), piece_rate: shift.rate ?? null };
+    return { user_id: currentUser.id, work_date: date, cases: num2(shift.cases), is_holiday: !!shift.holiday, base_pay: num2(shift.base), piece_pay: num2(shift.piece), total_pay: num2(shift.total), ...shift.model ? { pay_model: shift.model } : {}, piece_rate: shift.rate ?? null };
   }
   async function cloudSaveShift(date, shift) {
     if (!accountId() || !isDateKey(date) || !shift) return false;
@@ -1724,7 +1751,7 @@
         saveShiftVersions(op.userId, versions);
         saveQueue(local ? q.map((x) => x.id === op.id ? { ...x, expected: server?.updated_at ?? null } : x) : q.filter((x) => x.id !== op.id));
         if (!local) {
-          if (server) state.shifts[op.date] = correctLegacyShift({ rate: server.piece_rate, cases: num2(server.cases), holiday: !!server.is_holiday, base: num2(server.base_pay), piece: num2(server.piece_pay), total: num2(server.total_pay) });
+          if (server) state.shifts[op.date] = correctLegacyShift({ model: server.pay_model, rate: server.piece_rate, cases: num2(server.cases), holiday: !!server.is_holiday, base: num2(server.base_pay), piece: num2(server.piece_pay), total: num2(server.total_pay) });
           else delete state.shifts[op.date];
           save();
           syncHomeInputsFromCloud();
@@ -2013,8 +2040,8 @@
     const s = state.settings;
     $("settingDisplayName").value = state.extra.displayName;
     $("settingDisplayName").placeholder = greetingName() || "\u041D\u0430\u043F\u0440\u0438\u043C\u0435\u0440, \u0410\u043D\u0434\u0440\u0435\u0439";
-    $("settingBase").value = s.basePay;
-    $("settingHoliday").value = s.holidayPay;
+    $("settingBase").value = fixedPreview(false);
+    $("settingHoliday").value = fixedPreview(true);
     $("settingPrice").value = s.casePrice;
     $("settingPercent").value = s.percent;
     $("settingStart").value = s.scheduleStart;
@@ -2025,8 +2052,8 @@
   async function saveSettings() {
     const before = settingsPayload();
     state.settings = normalizeSettings({
-      basePay: $("settingBase").value,
-      holidayPay: $("settingHoliday").value,
+      basePay: Number($("settingBase").value) === fixedPreview(false) ? state.settings.basePay : $("settingBase").value,
+      holidayPay: Number($("settingHoliday").value) === fixedPreview(true) ? state.settings.holidayPay : $("settingHoliday").value,
       casePrice: $("settingPrice").value,
       percent: $("settingPercent").value,
       scheduleStart: $("settingStart").value || state.settings.scheduleStart
@@ -2047,7 +2074,7 @@
   }
 
   // src/app/config.js
-  var APP_VERSION = "1.15";
+  var APP_VERSION = "1.16";
   var CACHE_VERSION = "my-pay-v" + APP_VERSION;
 
   // src/app/backup.js
@@ -2076,7 +2103,7 @@
       if (!isDateKey(date) || !raw || typeof raw !== "object") continue;
       const shift = { cases: Math.max(0, Math.floor(num2(raw.cases))), holiday: !!raw.holiday, bonus: Math.max(0, num2(raw.bonus)) };
       if ([raw.base, raw.piece, raw.total].every((v) => typeof v === "number" && Number.isFinite(v) && v >= 0) && raw.total + 0.01 >= raw.base + raw.piece) {
-        Object.assign(shift, { ...Number.isFinite(raw.rate) ? { rate: raw.rate } : {}, base: raw.base, piece: raw.piece, total: raw.total });
+        Object.assign(shift, { ...raw.model?.v === 2 ? { model: raw.model } : {}, ...Number.isFinite(raw.rate) ? { rate: raw.rate } : {}, base: raw.base, piece: raw.piece, total: raw.total });
       }
       shifts[date] = shift;
     }
@@ -2096,6 +2123,7 @@
     for (const [date, shift] of Object.entries(parsed.shifts)) {
       const meta = state.extra.shiftMeta[date] || {};
       const value = {
+        model: shift.model,
         rate: shift.rate,
         cases: shift.cases,
         holiday: shift.holiday,
@@ -2262,6 +2290,7 @@
     $("calendarWorkday").onchange = saveCalendarWorkday;
     $("editSelectedBtn").onclick = () => openShiftModal(state.selectedDate);
     ["modalCases", "modalHours", "modalBonus"].forEach((id) => $(id).addEventListener("input", updateModal));
+    $("modalMeal").addEventListener("change", updateModal);
     $("modalHoliday").addEventListener("change", updateModal);
     $("modalSave").onclick = saveModal;
     $("modalDelete").onclick = deleteModal;

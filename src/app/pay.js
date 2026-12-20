@@ -3,7 +3,7 @@ import { workNow } from './utils.js';
 import { dateKey, fromKey, monthPrefix, num, sameMonth } from './utils.js';
 import { state } from './state.js';
 
-import { buildShift, bonusOf, isWorkDay, explainShift, piecePay, reviseShift, round2, summarizeMonth, sumPay } from "../../supabase/functions/_shared/mypay.ts";
+import { newShift, bonusOf, isWorkDay, explainShift, piecePay, reviseShift, round2, summarizeMonth, sumPay } from "../../supabase/functions/_shared/mypay.ts";
 
 function rates() {
   const s = state.settings;
@@ -12,22 +12,23 @@ function rates() {
 }
 export function asRow(s, k = s.k) {
   return { work_date: k, cases: s.cases, is_holiday: s.holiday, base_pay: s.base,
-    piece_pay: s.piece, total_pay: s.total, piece_rate: s.rate };
+    piece_pay: s.piece, total_pay: s.total, pay_model: s.model, piece_rate: s.rate };
 }
 export const piece = cases => piecePay(cases, rates());
 export const base = holiday => round2(holiday ? rates().holiday_pay : rates().base_pay);
 export const total = (cases, holiday) => round2(base(holiday) + piece(cases));
+export const fixedPreview = holiday => newShift("", "", 0, holiday, rates()).base_pay;
 export const bonusFor = s => bonusOf(asRow(s));
 export const details = s => explainShift(asRow(s));
 export const correctLegacyShift = s => s;
-export function makeShift(cases, holiday, bonus, old) {
+export function makeShift(cases, holiday, bonus, old, meal) {
   cases = Math.max(0, Math.floor(num(cases)));
   const settings = rates();
   if (old && old.holiday !== !!holiday) return null;
-  const r = old ? reviseShift(asRow(old), cases, bonus) : buildShift("", "", cases, !!holiday, settings);
+  const r = old ? reviseShift(asRow(old), cases, bonus, meal) : newShift("", "", cases, !!holiday, settings, meal);
   if (!r) return null;
   const rate = r.piece_rate;
-  return { cases: r.cases, holiday: r.is_holiday, base: r.base_pay, piece: r.piece_pay, rate,
+  return { ...(r.pay_model ? { model: r.pay_model } : {}), cases: r.cases, holiday: r.is_holiday, base: r.base_pay, piece: r.piece_pay, rate,
     total: old ? r.total_pay : round2(r.total_pay + round2(Math.max(0, num(bonus)))) };
 }
 

@@ -10,7 +10,7 @@ import { renderPaydayStrip } from './payday.js';
 import { renderTemplates } from './templates.js';
 import { $, dateText, integer, money, num, pad2, plural, todayKey } from './utils.js';
 import { WORK_END_MIN, WORK_START_MIN, save, state } from './state.js';
-import { details, makeShift, earnedEntries, isWork, monthForecast, monthSum } from './pay.js';
+import { details, fixedPreview, makeShift, earnedEntries, isWork, monthForecast, monthSum } from './pay.js';
 import { cloudSaveShift } from './cloud.js';
 import { showToast } from './dialogs.js';
 
@@ -43,7 +43,7 @@ export function updateHome() {
   $("holidayChip").classList.toggle("hidden", !holiday);
   $("perCase").textContent = shift.rate == null ? "—" : money(shift.rate);
   $("perThousand").textContent = shift.rate == null ? "—" : money(shift.rate * 1000);
-  $("holidayRateLabel").textContent = money(savedShift?.holiday ? savedShift.base : state.settings.holidayPay);
+  $("holidayRateLabel").textContent = money(savedShift?.holiday ? savedShift.base : fixedPreview(true));
   const now = workNow();
   const badge = $("todayBadge"), work = isWork(now);
   badge.textContent = work ? "Работа" : savedShift ? "Выходной · смена внесена" : "Выходной"; badge.classList.toggle("is-work", work);

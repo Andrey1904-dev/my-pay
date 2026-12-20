@@ -8,7 +8,7 @@ test('rapid count edits persist immediately, stay nonnegative and survive reload
     for(let i=0;i<30;i++) app.click(button);
     const key=app.MyPay.dateKey(app.MyPay.workNow());
     const shifts=JSON.parse(app.window.localStorage.myPayShifts);
-    assert.equal(shifts[key].cases,3000);assert.equal(shifts[key].total,7665);
+    assert.equal(shifts[key].cases,3000);assert.equal(shifts[key].total,8552.96);
     assert.equal(Object.keys(shifts).length,1);
     const restored=loadApp({shifts});
     try { assert.equal(restored.$('casesInput').value,'3000'); } finally {restored.close();}

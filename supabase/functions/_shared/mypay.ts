@@ -33,6 +33,7 @@ export interface ShiftRow {
   piece_pay: number;
   total_pay: number;
   updated_at?: string;
+  pay_model?: { v: 2; meal: boolean; revision: number } | null;
   piece_rate?: number | null;
 }
 
@@ -109,6 +110,22 @@ export function basePay(isHoliday: boolean, s: Settings): number {
 
 export function totalPay(cases: number, isHoliday: boolean, s: Settings): number {
   return round2(basePay(isHoliday, s) + piecePay(cases, s));
+}
+
+// Keep legacy fields additive for read-only clients. Round the combined
+// subtotal once and allocate the rounding remainder to the piece component.
+function pricedV2(row: ShiftRow, meal: boolean, revision: number, bonus: number): ShiftRow {
+  const fixed = (row.is_holiday ? 3800 : 1900) + (meal ? 287.36 : 0);
+  const base = round2(fixed * 1.15);
+  const gross = round2((fixed + round2(row.cases * row.piece_rate!)) * 1.15);
+  return { ...row, base_pay: base, piece_pay: round2(gross - base), total_pay: round2(gross + bonus),
+    pay_model: { v: 2, meal, revision } };
+}
+
+export function newShift(userId: string, date: string, cases: number, holiday: boolean, s: Settings, meal = true) {
+  const row = buildShift(userId, date, cases, holiday, s);
+  // A custom all-in tariff has no known breakdown.
+  return row.base_pay === fixedPart(holiday) ? pricedV2(row, meal, 1, 0) : row;
 }
 
 export function buildShift(userId: string, workDate: string, cases: number, isHoliday: boolean, s: Settings): ShiftRow {
@@ -220,6 +237,7 @@ export interface MonthSummary {
   total: number;
   avg: number;
   best: ShiftRow | null;
+  projected: number;
   forecast: number | null;
   planned: number;
   remainingWorkDays: number;
@@ -240,8 +258,9 @@ export function summarizeMonth(rows: ShiftRow[], todayKey: string, s: Settings):
   for (let k = todayKey; k <= to; k = addDays(k, 1)) {
     if (!saved.has(k) && isWorkDay(k, s)) remainingWorkDays++;
   }
-  const forecast = shifts || scheduled.length ? round2(total + planned + remainingWorkDays * avg) : null;
-  return { shifts, cases, total, avg, best, forecast, planned, remainingWorkDays };
+  const projected = shifts ? newShift("", "", cases / shifts, false, s).total_pay : 0;
+  const forecast = shifts || scheduled.length ? round2(total + planned + remainingWorkDays * projected) : null;
+  return { shifts, cases, total, projected, avg, best, forecast, planned, remainingWorkDays };
 }
 
 // ---------- разбор ввода ----------
@@ -510,8 +529,12 @@ export function bonusOf(r: ShiftRow) {
 
 // Only the recorded unit price is authoritative. A rounded total can hide
 // several different rates, especially for short shifts.
-export function reviseShift(r: ShiftRow, cases: number, bonus = bonusOf(r)): ShiftRow | null {
+export function reviseShift(r: ShiftRow, cases: number, bonus = bonusOf(r), meal = r.pay_model?.meal): ShiftRow | null {
   if (![r.base_pay, r.piece_pay, r.total_pay, r.cases, bonus, bonusOf(r)].every(v => Number.isFinite(v) && v >= 0)) return null;
+  if (r.pay_model) {
+    if (r.pay_model.v !== 2 || typeof meal !== "boolean" || r.piece_rate == null || !Number.isFinite(r.piece_rate) || r.piece_rate < 0) return null;
+    return pricedV2({ ...r, cases }, meal, r.pay_model.revision + 1, round2(bonus));
+  }
   let piece = r.piece_pay;
   if (cases !== r.cases) {
     if (r.piece_rate == null || !Number.isFinite(r.piece_rate) || r.piece_rate < 0) return null;
@@ -521,6 +544,7 @@ export function reviseShift(r: ShiftRow, cases: number, bonus = bonusOf(r)): Shi
 }
 
 function fixedDetails(row: ShiftRow) {
+  if (row.pay_model?.v === 2) return { raw: row.is_holiday ? 3800 : 1900, district: round2(row.base_pay - (row.is_holiday ? 3800 : 1900) - (row.pay_model.meal ? 287.36 : 0)) };
   if (typeof row.is_holiday !== "boolean" || row.base_pay !== fixedPart(row.is_holiday)) return null;
   const raw = row.is_holiday ? PAY.holidayBase : PAY.base;
   return { raw, district: round2(row.base_pay - raw - PAY.lunch) };

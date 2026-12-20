@@ -27,7 +27,7 @@ for(const [date,label] of [['2026-10-24','вчера'],['2026-10-20','неско
     const {backend,send}=setup([historical(date,4000)]);
     const old=structuredClone(backend.db.shifts[0]);
     const text=await send('1000');
-    assert.match(text,/📈 На 143,55 ₽ больше прошлой смены!/);
+    assert.match(text,/📈 На 459,33 ₽ больше прошлой смены!/);
     assert.deepEqual(backend.db.shifts[0],old);
     const query=backend.restLog.find(x=>x.table==='shifts'&&x.search.includes('work_date=lt.'));
     const params=new URLSearchParams(query.search);
@@ -38,7 +38,7 @@ for(const [date,label] of [['2026-10-24','вчера'],['2026-10-20','неско
   });
 }
 
-for(const [pay,expected] of [[3000,'📈 На 1 013,55 ₽ больше прошлой смены!'],[5000,'📉 На 726,45 ₽ меньше прошлой смены!'],[4165,'🟰 Столько же, сколько в прошлую смену!']]) {
+for(const [pay,expected] of [[3000,'📈 На 1 329,33 ₽ больше прошлой смены!'],[5000,'📉 На 410,67 ₽ меньше прошлой смены!'],[4527.96,'🟰 Столько же, сколько в прошлую смену!']]) {
   test(`сравнение с ${pay}: корректные направление и сумма`,async()=>{
     const {backend,send}=setup([historical('2026-10-24',pay)]);
     const text=await send('1000');
@@ -58,14 +58,14 @@ test('первая смена: сравнения нет, ответ по-пре
 
 test('обновление 1200→500 сравнивается с предыдущим днём работы, не с сегодняшними 1200',async()=>{
   const {backend,send}=setup([historical('2026-10-20',4000)]);
-  assert.match(await send('1200'),/На 448,05 ₽ больше/);
+  assert.match(await send('1200'),/На 809,50 ₽ больше/);
   const updated=await send('500');
   assert.match(updated,/Информация обновлена!/);
-  assert.match(updated,/На 617,70 ₽ меньше/);
+  assert.match(updated,/На 416,11 ₽ меньше/);
   assert.equal(backend.db.shifts.find(s=>s.work_date===today).cases,500);
   assert.equal(backend.db.shifts.length,2);
   const unchanged=structuredClone(backend.db.shifts);
-  assert.match(await send('500'),/Информация обновлена![\s\S]*На 617,70 ₽ меньше/);
+  assert.match(await send('500'),/Информация обновлена![\s\S]*На 416,11 ₽ меньше/);
   assert.deepEqual(backend.db.shifts,unchanged);
 });
 
@@ -87,12 +87,12 @@ test('только будущая смена: не показывать срав
 test('выбирается ближайшая фактическая смена, даже если она в выходной по графику',async()=>{
   // schedule_start 20 Oct: 22/23 Oct are rest days. Saved 23rd still counts.
   const {send}=setup([historical('2026-10-20',4000),historical('2026-10-23',5000)]);
-  assert.match(await send('1000'),/На 726,45 ₽ меньше/);
+  assert.match(await send('1000'),/На 410,67 ₽ меньше/);
 });
 
 test('предыдущая праздничная смена использует сохранённую выплату',async()=>{
   const {send}=setup([historical('2026-10-24',6350,{is_holiday:true,base_pay:4600,piece_pay:1750,cases:1000})]);
-  assert.match(await send('1000'),/На 1 900,95 ₽ меньше/);
+  assert.match(await send('1000'),/На 1 585,17 ₽ меньше/);
 });
 
 test('текущая праздничная смена сохраняет тариф и сравнивается с прошлой фактической',async()=>{
@@ -104,13 +104,13 @@ for(const pay of [0,2415]) {
   test(`нулевая выработка предыдущей смены с оплатой ${pay} считается внесённой`,async()=>{
     const {send}=setup([historical('2026-10-20',4000),historical('2026-10-24',pay,{cases:0,base_pay:pay,piece_pay:0})]);
     const text=await send('1000');
-    assert.ok(text.includes(`На ${money((4165-pay)*.87).replace(/\u00a0/g,' ')} больше`));
+    assert.ok(text.includes(`На ${money((4527.96-pay)*.87).replace(/\u00a0/g,' ')} больше`));
   });
 }
 
 test('исторический legacy-тариф берётся без correctLegacyShift и текущих настроек',async()=>{
   const {backend,send}=setup([historical('2026-10-24',4427.5,{base_pay:2415,piece_pay:2012.5,cases:1000})]);
-  assert.match(await send('1000'),/На 228,38 ₽ меньше/);
+  assert.match(await send('1000'),/На 87,40 ₽ больше/);
   assert.equal(backend.db.shifts[0].total_pay,4427.5);
 });
 
@@ -125,7 +125,7 @@ test('после успешного сохранения ошибка чтени
   const {backend}=setup([historical('2026-10-24',4000)]);const errors=[];
   const bot=createBotHandler({env:k=>env[k],now:()=>now,logError:(...args)=>errors.push(args),fetch:(url,init)=>new URL(String(url)).searchParams.get('work_date')?.startsWith('lt.')?Promise.resolve(new Response('error',{status:500})):backend.fetch(url,init)});
   await bot(telegramRequest(messageUpdate('1000')));
-  assert.equal(backend.db.shifts.find(s=>s.work_date===today).total_pay,4165);
+  assert.equal(backend.db.shifts.find(s=>s.work_date===today).total_pay,4527.96);
   assert.match(backend.lastText(),/Смена сохранена!/);
   assert.doesNotMatch(backend.lastText(),/Не получилось|прошл[оую]/);
   assert.equal(errors.length,1);assert.equal(backend.sent().length,1);
