@@ -1,3 +1,4 @@
+import { earnedNetLine, estimatedNetLine, slipNet, TAX_NOTE } from "../../supabase/functions/_shared/mypay.ts";
 import { renderSlip } from "./payday.js";
 import { monthForecast } from "./pay.js";
 import { accountId } from './cloud.js';
@@ -17,6 +18,7 @@ export function renderStats() {
   $("statsMonth").textContent = dateText(state.calendarDate, { month: "long", year: "numeric" }).replace(" г.", "");
   $("statsMonth").onclick = goToCurrentMonth;
   $("monthTotal").textContent = money(a.sum);
+  $("monthNet").textContent = earnedNetLine(a.sum, state.extra.slips?.[monthPrefix(state.calendarDate).slice(0,7)]);
   $("monthShiftsLabel").textContent = `${integer(es.length)} ${plural(es.length, "смена", "смены", "смен")}`;
   $("monthCasesLabel").textContent = `${integer(a.cases)} ${plural(a.cases, "чехол", "чехла", "чехлов")}`;
   $("avgShift").textContent = money(a.avg);
@@ -38,7 +40,11 @@ export function renderStats() {
 }
 
 export function renderInsights() {
-  $("monthForecast").textContent = monthForecast(state.calendarDate) === null ? "После первой смены" : money(monthForecast(state.calendarDate));
+  const forecast = monthForecast(state.calendarDate);
+  $("monthForecast").textContent = forecast === null ? "После первой смены" : money(forecast);
+  $("forecastNet").textContent = forecast === null ? "" : estimatedNetLine(forecast);
+  const slip = state.extra.slips?.[monthPrefix(state.calendarDate).slice(0,7)];
+  $("statsTaxNote").textContent = forecast !== null || slipNet(slip) === null ? TAX_NOTE : "";
   const a = analyticsForMonth();
   if (!a.es.length) {
     $("recordShift").textContent = money(0); $("shiftStreak").textContent = "0"; $("recordCases").textContent = "0"; $("bestDay").textContent = "—";

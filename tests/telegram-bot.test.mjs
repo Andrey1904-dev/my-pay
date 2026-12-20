@@ -623,7 +623,7 @@ describe('основная клавиатура и восстановленны�
 });
 
 import { loadApp } from "./helpers/load-app.mjs";
-import { settlement } from "../supabase/functions/_shared/mypay.ts";
+import { earnedNetLine, estimatedNetLine, settlement } from "../supabase/functions/_shared/mypay.ts";
 
 test("Один набор смен в собранном PWA и обработчике Telegram", async t => {
   const settings = { ...DEFAULT_SETTINGS, schedule_start: "2026-09-01", user_id: USER };
@@ -724,4 +724,57 @@ test("Граница месяца по Екатеринбургу, 15/16, нул
     assert.equal(app.MyPay.dateKey(app.MyPay.workNow()),expected);
     assert.equal(dateKeyInTz(new Date(now)),expected);
   }
+});
+
+test("НДФЛ: округление, пустой листок, ноль и неполные данные", () => {
+  const clean = s => s.replaceAll("\u00a0"," ");
+  const estimate = "После НДФЛ (оценка при 13%): 84 918,96 ₽";
+  assert.equal(clean(estimatedNetLine(97608)),estimate);
+  for (const slip of [undefined, {}, {gross:90000}, {withheld:1000}, {gross:90000,withheld:null}, {second:50000}])
+    assert.equal(clean(earnedNetLine(97608,slip)),estimate);
+  assert.match(clean(earnedNetLine(97608,{gross:90000,withheld:0})),/по листку.*90 000 ₽$/);
+  assert.match(clean(earnedNetLine(97608,{gross:90000,withheld:7000})),/по листку.*83 000 ₽$/);
+  assert.equal(clean(earnedNetLine(97608,{net:0,gross:90000,withheld:0})),"На руки по листку за месяц: 0 ₽");
+});
+
+test("Декабрь и январь: сайт, /month и /forecast разделяют листок и оценку",async t=>{
+  const now=new Date("2026-12-31T18:59:59Z");
+  const extra={slips:{"2026-12":{net:81000,advance:25000,second:56000,withheld:15000}}};
+  const shifts=["2026-12-31","2027-01-01"].map(work_date=>({
+    user_id:USER,work_date,cases:100,is_holiday:false,base_pay:95858,piece_pay:1750,total_pay:97608,
+  }));
+  const backend=linkedBackend({shifts,user_app_data:[{user_id:USER,payload:extra}],
+    settings:[settingsRow({schedule_start:"2026-12-01"})]});
+  const app=loadApp({now:now.toISOString(),extra,settings:{scheduleStart:"2026-12-01"},
+    shifts:Object.fromEntries(shifts.map(r=>[r.work_date,{cases:r.cases,base:r.base_pay,piece:r.piece_pay,total:r.total_pay,holiday:false}]))});
+  t.after(()=>app.close());
+  assert.equal(app.text("homeMonthNet"),"На руки по листку за месяц: 81 000 ₽");
+  assert.equal(app.text("monthNet"),app.text("homeMonthNet"));
+  assert.equal(app.text("monthForecast"),"97 608 ₽");
+  assert.equal(app.text("forecastNet"),"После НДФЛ (оценка при 13%): 84 918,96 ₽");
+  const verify=async date=>{
+    const bot=makeBot(backend,{now:date});
+    for(const command of ["/month","/forecast"]){
+      await send(bot,command);
+      const lines=backend.lastText().replaceAll("\u00a0"," ").split("\n");
+      const earned=lines.findIndex(l=>/заработано:/i.test(l));
+      const forecast=lines.findIndex(l=>/Прогноз месяца:|итог составит/.test(l));
+      assert.ok(earned>=0 && forecast>earned);
+      assert.equal(lines[earned+1],app.text("monthNet"));
+      assert.equal(lines[forecast+1],app.text("forecastNet"));
+      assert.match(lines[forecast+2],/Год выплаты не определяем/);
+    }
+  };
+  await verify(now);
+  app.window.__testNow="2026-12-31T19:00:00Z";
+  app.document.dispatchEvent(new app.window.Event("visibilitychange"));
+  assert.equal(app.text("homeMonthNet"),"После НДФЛ (оценка при 13%): 84 918,96 ₽");
+  assert.equal(app.text("homeMonthNet"),app.text("monthNet"));
+  await verify(new Date(app.window.__testNow));
+  app.input("slip-gross",90000);
+  app.input("slip-withheld",0);
+  await app.$("saveSlip").onclick();
+  assert.match(app.text("monthNet"),/по листку.*90 000 ₽$/);
+  assert.equal(app.text("homeMonthNet"),app.text("monthNet"));
+  assert.match(app.text("forecastNet"),/оценка при 13%/);
 });

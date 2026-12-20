@@ -1,3 +1,4 @@
+import { renderAll } from "./dashboard.js";
 import { workNow } from './utils.js';
 // Даты и оценка аванса и зарплаты.
 import { $, clamp, dateText, money, num, plural } from './utils.js';
@@ -29,7 +30,7 @@ export function renderSlip() {
       if (input.value !== "") slip[field] = Number(input.value);
     }
     state.extra.slips = { ...state.extra.slips, [key]: slip };
-    save(); renderSlip(); renderPaydayStrip();
+    save(); renderAll();
     const synced = await cloudSaveExtra();
     showToast(synced ? "Листок сохранён" : "Листок сохранён на устройстве");
   };

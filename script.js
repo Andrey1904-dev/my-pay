@@ -141,11 +141,28 @@
     const fixed = d ? `\u0412\u044B\u0445\u043E\u0434 ${money(d.raw)} + \u043F\u0438\u0442\u0430\u043D\u0438\u0435 ${money(PAY.lunch)} + \u0440\u0430\u0439\u043E\u043D\u043D\u044B\u0439 \xD7${PAY.district} (\u0434\u043E\u043F\u043B\u0430\u0442\u0430 ${money(d.district)})` : `\u0424\u0438\u043A\u0441 ${money(row.base_pay)} (\u0441\u043E\u0441\u0442\u0430\u0432 \u043D\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u0435\u043D)`;
     return `${fixed} + \u0441\u0434\u0435\u043B\u043A\u0430 ${money(row.piece_pay)} + \u043F\u0440\u0435\u043C\u0438\u044F ${money(bonusOf(row))}. \u0414\u043E \u0443\u0434\u0435\u0440\u0436\u0430\u043D\u0438\u0439.`;
   }
+  var TAX_NOTE = "\u0414\u043B\u044F \u043E\u0446\u0435\u043D\u043A\u0438 \u0431\u0435\u0440\u0451\u043C 13% \u0441\u043E \u0432\u0441\u0435\u0439 \u0441\u0443\u043C\u043C\u044B \u0431\u0435\u0437 \u0432\u044B\u0447\u0435\u0442\u043E\u0432, \u0434\u0440\u0443\u0433\u0438\u0445 \u0443\u0434\u0435\u0440\u0436\u0430\u043D\u0438\u0439 \u0438 \u043F\u043E\u0432\u044B\u0448\u0435\u043D\u043D\u044B\u0445 \u0441\u0442\u0430\u0432\u043E\u043A. \u0413\u043E\u0434 \u0432\u044B\u043F\u043B\u0430\u0442\u044B \u043D\u0435 \u043E\u043F\u0440\u0435\u0434\u0435\u043B\u044F\u0435\u043C.";
+  function slipAmount(slip, key) {
+    const n = slip?.[key];
+    return typeof n === "number" && Number.isFinite(n) && n >= 0 ? round2(n) : null;
+  }
+  function slipNet(slip) {
+    const net = slipAmount(slip, "net");
+    if (net !== null) return `\u041D\u0430 \u0440\u0443\u043A\u0438 \u043F\u043E \u043B\u0438\u0441\u0442\u043A\u0443 \u0437\u0430 \u043C\u0435\u0441\u044F\u0446: ${money(net)}`;
+    const gross = slipAmount(slip, "gross"), withheld = slipAmount(slip, "withheld");
+    if (gross !== null && withheld !== null && gross >= withheld)
+      return `\u041D\u0430 \u0440\u0443\u043A\u0438 \u043F\u043E \u043B\u0438\u0441\u0442\u043A\u0443 \u0437\u0430 \u043C\u0435\u0441\u044F\u0446 (\u043D\u0430\u0447\u0438\u0441\u043B\u0435\u043D\u043E \u043C\u0438\u043D\u0443\u0441 \u0443\u0434\u0435\u0440\u0436\u0430\u043D\u0438\u044F): ${money(round2(gross - withheld))}`;
+    return null;
+  }
+  function earnedNetLine(earned, slip) {
+    return slipNet(slip) ?? estimatedNetLine(earned);
+  }
+  function estimatedNetLine(gross) {
+    const cents = Math.round(round2(gross) * 100);
+    return `\u041F\u043E\u0441\u043B\u0435 \u041D\u0414\u0424\u041B (\u043E\u0446\u0435\u043D\u043A\u0430 \u043F\u0440\u0438 13%): ${money(Math.round(cents * 87 / 100) / 100)}`;
+  }
   function settlement(rows, today, slip = {}) {
-    const known = (key) => {
-      const n = slip?.[key];
-      return typeof n === "number" && Number.isFinite(n) && n >= 0 ? round2(n) : null;
-    };
+    const known = (key) => slipAmount(slip, key);
     const earned = rows.filter((r) => r.work_date <= today);
     const gross = known("gross") ?? sumPay(earned);
     const withheld = known("withheld");
@@ -158,10 +175,10 @@
     const amount = (v) => v == null ? "\u043D\u0443\u0436\u043D\u0430 \u0441\u0443\u043C\u043C\u0430 \u0430\u0432\u0430\u043D\u0441\u0430" : money(v);
     const text = [
       `\u0414\u043E \u0443\u0434\u0435\u0440\u0436\u0430\u043D\u0438\u0439 (${known("gross") == null ? "\u0441\u043C\u0435\u043D\u044B" : "\u043B\u0438\u0441\u0442\u043E\u043A"}): ${money(gross)}`,
-      withheld == null ? "\u0423\u0434\u0435\u0440\u0436\u0430\u043D\u0438\u044F \u043D\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043D\u044B, \u043D\u0430\u043B\u043E\u0433 \u043D\u0435 \u0440\u0430\u0441\u0441\u0447\u0438\u0442\u0430\u043D" : `\u041D\u0414\u0424\u041B \u0438 \u0434\u0440\u0443\u0433\u0438\u0435 \u0443\u0434\u0435\u0440\u0436\u0430\u043D\u0438\u044F: ${money(withheld)}`,
+      withheld == null ? "\u0423\u0434\u0435\u0440\u0436\u0430\u043D\u0438\u044F \u043D\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043D\u044B, \u0444\u0430\u043A\u0442\u0438\u0447\u0435\u0441\u043A\u0438\u0439 \u043D\u0430\u043B\u043E\u0433 \u043D\u0435 \u0440\u0430\u0441\u0441\u0447\u0438\u0442\u0430\u043D" : `\u041D\u0414\u0424\u041B \u0438 \u0434\u0440\u0443\u0433\u0438\u0435 \u0443\u0434\u0435\u0440\u0436\u0430\u043D\u0438\u044F: ${money(withheld)}`,
       `\u0410\u0432\u0430\u043D\u0441 (${known("advance") == null ? "\u043E\u0446\u0435\u043D\u043A\u0430" : "\u0444\u0430\u043A\u0442"}): ${amount(advance)}`,
       `\u0412\u0442\u043E\u0440\u0430\u044F \u0432\u044B\u043F\u043B\u0430\u0442\u0430 (${known("second") == null ? "\u043E\u0436\u0438\u0434\u0430\u0435\u0442\u0441\u044F" : "\u0444\u0430\u043A\u0442"}): ${amount(second)}`,
-      net == null ? "\u041D\u0430 \u0440\u0443\u043A\u0438 \u0437\u0430 \u043C\u0435\u0441\u044F\u0446: \u043D\u0435\u0442 \u0434\u0430\u043D\u043D\u044B\u0445" : `\u041D\u0430 \u0440\u0443\u043A\u0438 \u0437\u0430 \u043C\u0435\u0441\u044F\u0446 (\u0444\u0430\u043A\u0442): ${money(net)}`,
+      slipNet(slip) ?? "\u041D\u0430 \u0440\u0443\u043A\u0438 \u043F\u043E \u043B\u0438\u0441\u0442\u043A\u0443: \u043D\u0435\u0442 \u0434\u0430\u043D\u043D\u044B\u0445",
       ...known("second") != null && balance != null && known("second") !== balance && (net != null || withheld != null) ? [`\u0420\u0430\u0437\u043D\u0438\u0446\u0430 \u0432\u0442\u043E\u0440\u043E\u0439 \u0432\u044B\u043F\u043B\u0430\u0442\u044B \u0441 \u0440\u0430\u0441\u0447\u0451\u0442\u043E\u043C: ${money(round2(second - balance))}`] : [],
       ...balance != null && balance < 0 ? ["\u0410\u0432\u0430\u043D\u0441 \u043F\u0440\u0435\u0432\u044B\u0448\u0430\u0435\u0442 \u0440\u0430\u0441\u0447\u0451\u0442\u043D\u0443\u044E \u0441\u0443\u043C\u043C\u0443"] : []
     ].join("\n");
@@ -634,8 +651,7 @@
       }
       state.extra.slips = { ...state.extra.slips, [key]: slip };
       save();
-      renderSlip();
-      renderPaydayStrip();
+      renderAll();
       const synced = await cloudSaveExtra();
       showToast(synced ? "\u041B\u0438\u0441\u0442\u043E\u043A \u0441\u043E\u0445\u0440\u0430\u043D\u0451\u043D" : "\u041B\u0438\u0441\u0442\u043E\u043A \u0441\u043E\u0445\u0440\u0430\u043D\u0451\u043D \u043D\u0430 \u0443\u0441\u0442\u0440\u043E\u0439\u0441\u0442\u0432\u0435");
     };
@@ -708,6 +724,7 @@
     $("statsMonth").textContent = dateText(state.calendarDate, { month: "long", year: "numeric" }).replace(" \u0433.", "");
     $("statsMonth").onclick = goToCurrentMonth;
     $("monthTotal").textContent = money2(a.sum);
+    $("monthNet").textContent = earnedNetLine(a.sum, state.extra.slips?.[monthPrefix(state.calendarDate).slice(0, 7)]);
     $("monthShiftsLabel").textContent = `${integer(es.length)} ${plural(es.length, "\u0441\u043C\u0435\u043D\u0430", "\u0441\u043C\u0435\u043D\u044B", "\u0441\u043C\u0435\u043D")}`;
     $("monthCasesLabel").textContent = `${integer(a.cases)} ${plural(a.cases, "\u0447\u0435\u0445\u043E\u043B", "\u0447\u0435\u0445\u043B\u0430", "\u0447\u0435\u0445\u043B\u043E\u0432")}`;
     $("avgShift").textContent = money2(a.avg);
@@ -737,7 +754,11 @@
     });
   }
   function renderInsights() {
-    $("monthForecast").textContent = monthForecast(state.calendarDate) === null ? "\u041F\u043E\u0441\u043B\u0435 \u043F\u0435\u0440\u0432\u043E\u0439 \u0441\u043C\u0435\u043D\u044B" : money2(monthForecast(state.calendarDate));
+    const forecast = monthForecast(state.calendarDate);
+    $("monthForecast").textContent = forecast === null ? "\u041F\u043E\u0441\u043B\u0435 \u043F\u0435\u0440\u0432\u043E\u0439 \u0441\u043C\u0435\u043D\u044B" : money2(forecast);
+    $("forecastNet").textContent = forecast === null ? "" : estimatedNetLine(forecast);
+    const slip = state.extra.slips?.[monthPrefix(state.calendarDate).slice(0, 7)];
+    $("statsTaxNote").textContent = forecast !== null || slipNet(slip) === null ? TAX_NOTE : "";
     const a = analyticsForMonth();
     if (!a.es.length) {
       $("recordShift").textContent = money2(0);
@@ -1116,6 +1137,9 @@
   function updateHomeDashboard() {
     const es = earnedEntries(workNow()), sum = monthSum(es), cases = es.reduce((a, v) => a + num2(v.cases), 0);
     $("homeMonthTotal").textContent = money2(sum);
+    const slip = state.extra.slips?.[monthPrefix().slice(0, 7)];
+    $("homeMonthNet").textContent = earnedNetLine(sum, slip);
+    $("homeTaxNote").textContent = slipNet(slip) === null ? TAX_NOTE : "";
     $("homeMonthShifts").textContent = integer(es.length);
     $("homeMonthShiftsUnit").textContent = plural(es.length, "\u0441\u043C\u0435\u043D\u0430", "\u0441\u043C\u0435\u043D\u044B", "\u0441\u043C\u0435\u043D");
     $("homeMonthName").textContent = dateText(workNow(), { month: "long" });

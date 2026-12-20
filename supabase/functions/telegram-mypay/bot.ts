@@ -35,6 +35,7 @@ import {
   parseInput,
   plural,
   shiftTimeText,
+  earnedNetLine, estimatedNetLine, TAX_NOTE,
   summarizeMonth, settlement, explainShift, reviseShift, type Slip,
   totalPay,
   type FetchLike,
@@ -458,40 +459,49 @@ class BotContext {
   async monthCard(link: LinkRow, settings: Settings): Promise<Card> {
     const today = this.todayKey();
     const rows = await this.loadMonth(link.user_id, today);
-    const pay = await this.paymentText(link.user_id, rows, today, monthKeyOf(today));
-    return { text: this.monthText(rows, settings, today) + "\n\n" + pay };
+    const slip = await this.loadSlip(link.user_id, monthKeyOf(today));
+    const pay = slip === null ? "Листок недоступен" : settlement(rows, today, slip).text;
+    return { text: this.monthText(rows, settings, today, slip ?? undefined) + "\n\n" + pay };
+  }
+
+  async loadSlip(user: string, month: string) {
+    const payload = await this.loadPayload(user).catch(() => null);
+    if (!payload) return null;
+    const slips = payload.slips as Record<string, Slip> | undefined;
+    return slips?.[month] ?? {};
   }
 
   async paymentText(user: string, rows: ShiftRow[], today: string, month: string) {
-    const payload = await this.loadPayload(user).catch(() => null);
-    if (!payload) return "Листок недоступен";
-    const slips = payload.slips as Record<string, Slip> | undefined;
-    return settlement(rows, today, slips?.[month]).text;
+    const slip = await this.loadSlip(user, month);
+    return slip === null ? "Листок недоступен" : settlement(rows, today, slip).text;
   }
 
-  monthText(rows: ShiftRow[], settings: Settings, today: string): string {
+  monthText(rows: ShiftRow[], settings: Settings, today: string, slip?: Slip): string {
     const s = summarizeMonth(rows, today, settings);
     if (s.forecast === null) return `📊 <b>${monthNameRu(today)}</b>\n\nСмен пока нет. Первая внесённая смена запустит статистику.`;
     const lines = [
       `📊 <b>${monthNameRu(today)}</b>`,
       "",
       `💰 Заработано: <b>${money(s.total)}</b>`,
+      earnedNetLine(s.total, slip),
       `🧾 ${s.shifts} ${plural(s.shifts, "смена", "смены", "смен")} · ${integer(s.cases)} ${plural(s.cases, "чехол", "чехла", "чехлов")}`,
       `📈 Средняя смена: ${money(s.avg)}`,
     ];
     if (s.planned) lines.push(`В прогнозе уже записано: ${money(s.planned)}`);
     if (s.best) lines.push(`🏆 Лучшая: ${money(s.best.total_pay)} (${formatDateRu(s.best.work_date, { day: "numeric", month: "long" })})`);
-    if (s.forecast !== null) lines.push(`🔮 Прогноз месяца: ${money(s.forecast)}${s.remainingWorkDays ? ` (впереди ${s.remainingWorkDays} ${plural(s.remainingWorkDays, "смена", "смены", "смен")})` : ""}`);
+    lines.push(`🔮 Прогноз месяца: ${money(s.forecast)}${s.remainingWorkDays ? ` (впереди ${s.remainingWorkDays} ${plural(s.remainingWorkDays, "смена", "смены", "смен")})` : ""}`);
+    lines.push(estimatedNetLine(s.forecast), TAX_NOTE);
     return lines.join("\n");
   }
 
   async forecastCard(link: LinkRow, settings: Settings): Promise<Card> {
     const today = this.todayKey();
     const rows = await this.loadMonth(link.user_id, today);
-    return { text: this.forecastText(rows, settings, today),  };
+    const slip = await this.loadSlip(link.user_id, monthKeyOf(today));
+    return { text: this.forecastText(rows, settings, today, slip ?? undefined) };
   }
 
-  forecastText(rows: ShiftRow[], settings: Settings, today: string): string {
+  forecastText(rows: ShiftRow[], settings: Settings, today: string, slip?: Slip): string {
     const s = summarizeMonth(rows, today, settings);
     const { to } = monthRange(today);
     if (s.forecast === null) {
@@ -501,11 +511,13 @@ class BotContext {
       `🔮 <b>Прогноз на ${monthNameRu(today)}</b>`,
       "",
       `Уже заработано: <b>${money(s.total)}</b> за ${s.shifts} ${plural(s.shifts, "смену", "смены", "смен")}`,
+      earnedNetLine(s.total, slip),
       ...(s.planned ? [`Записано заранее: ${money(s.planned)}`] : []),
       settings.schedule_start
         ? `Осталось без записи по графику 2/2: ${s.remainingWorkDays} ${plural(s.remainingWorkDays, "смена", "смены", "смен")} до ${formatDateRu(to, { day: "numeric", month: "long" })}`
         : "График не задан — укажи начало графика в настройках приложения, чтобы учесть будущие смены",
       `При средней смене ${money(s.avg)} итог составит ≈ <b>${money(s.forecast)}</b>`,
+      estimatedNetLine(s.forecast), TAX_NOTE,
     ];
     lines.push(`📅 Завтра: ${nextDayText(addDays(today, 1), settings)}`);
     return lines.join("\n");

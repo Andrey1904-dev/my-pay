@@ -151,6 +151,8 @@ try {
       <article class="card snapshot">
         <div class="month-summary"><span id="homeMonthName">Этот месяц</span><span class="month-count"><b class="num" id="homeMonthShifts">0</b> <span id="homeMonthShiftsUnit">смен</span></span></div>
         <div class="month-summary month-income"><strong class="num" id="homeMonthTotal">0 ₽</strong><span>до удержаний за месяц</span></div>
+        <div class="net-line" id="homeMonthNet"></div>
+        <small class="tax-note" id="homeTaxNote"></small>
         <details class="month-details"><summary>Подробнее</summary><div class="snapshot-stats">
           <div><b class="num" id="homeMonthCases">0</b><span>чехлов</span></div>
           <div><b class="num" id="homeAvgShift">0 ₽</b><span>за смену</span></div>
@@ -221,6 +223,7 @@ try {
       <article class="hero-card">
         <span class="hero-kicker">За месяц до удержаний</span>
         <div class="hero-value num" id="monthTotal">0 ₽</div>
+        <div class="net-line" id="monthNet"></div>
         <div class="hero-meta"><span id="monthShiftsLabel">0 смен</span><span id="monthCasesLabel">0 чехлов</span></div>
       </article>
 
@@ -229,7 +232,11 @@ try {
         <article class="card stat"><span>Чехлов за смену</span><strong class="num" id="avgCases">0</strong></article>
         <article class="card stat"><span>Сделка</span><strong class="num" id="monthPiece">0 ₽</strong></article>
         <article class="card stat"><span>Ставка</span><strong class="num" id="monthBase">0 ₽</strong></article>
-        <article class="card stat"><span>Прогноз месяца</span><strong class="num" id="monthForecast">После первой смены</strong></article>
+        <article class="card stat forecast-card"><span>Прогноз месяца до удержаний</span>
+          <strong class="num" id="monthForecast">После первой смены</strong>
+          <div class="net-line" id="forecastNet"></div>
+          <small class="tax-note" id="statsTaxNote"></small>
+        </article>
       </div>
 
 

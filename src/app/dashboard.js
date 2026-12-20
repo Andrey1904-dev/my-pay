@@ -1,6 +1,7 @@
 import { renderGreeting, greetingWorkDay } from './greeting.js';
 import { accountId } from './cloud.js';
-import { workNow } from './utils.js';
+import { earnedNetLine, slipNet, TAX_NOTE } from "../../supabase/functions/_shared/mypay.ts";
+import { workNow, monthPrefix } from './utils.js';
 // Главный экран и сводка месяца.
 import { updateProfileUI } from './profile.js';
 import { refreshUndoUI, renderCalendar } from './calendar.js';
@@ -61,6 +62,9 @@ export function updateHome() {
 export function updateHomeDashboard() {
   const es = earnedEntries(workNow()), sum = monthSum(es), cases = es.reduce((a, v) => a + num(v.cases), 0);
   $("homeMonthTotal").textContent = money(sum);
+  const slip = state.extra.slips?.[monthPrefix().slice(0,7)];
+  $("homeMonthNet").textContent = earnedNetLine(sum, slip);
+  $("homeTaxNote").textContent = slipNet(slip) === null ? TAX_NOTE : "";
   $("homeMonthShifts").textContent = integer(es.length);
   $("homeMonthShiftsUnit").textContent = plural(es.length, "смена", "смены", "смен");
   $("homeMonthName").textContent = dateText(workNow(), { month: "long" });

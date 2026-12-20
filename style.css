@@ -673,3 +673,8 @@ body.dark .app { background-image: radial-gradient(ellipse at 12% 10%, #ffffff02
 .payroll .field { display: grid; margin: 12px 0; }
 #slipSummary { white-space: pre-line; font-variant-numeric: tabular-nums; }
 #shiftDetails, #modalDetails { display: block; line-height: 1.45; margin: 8px 0; }
+
+.forecast-card { grid-column: 1 / -1; }
+.net-line { margin-top: 6px; font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.tax-note { display: block; margin-top: 5px; font-size: 12px; line-height: 1.4; color: var(--muted); }
+.tax-note:empty, .net-line:empty { display: none; }
