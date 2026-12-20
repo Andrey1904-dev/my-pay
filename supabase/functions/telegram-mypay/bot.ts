@@ -497,23 +497,24 @@ class BotContext {
 
   forecastText(rows: ShiftRow[], settings: Settings, today: string, slip?: Slip): string {
     const s = summarizeMonth(rows, today, settings);
-    const { to } = monthRange(today);
     if (s.forecast === null) {
       return `🔮 Прогноз появится после первой внесённой смены в этом месяце.\n${earnedNetLine(0, slip)}`;
     }
-    const lines = [
-      `🔮 <b>Прогноз на ${monthNameRu(today)}</b>`,
+    const income = earnedNet(s.total, slip);
+    return [
+      `🔮 <b>Прогноз на ${monthNameRu(today).toLowerCase()}</b>`,
       "",
-      `Уже заработано: ${earnedNetLine(s.total, slip)}`,
-      ...(s.planned ? [`Записано заранее: ${netMoney(s.planned)}`] : []),
+      `Уже заработано: <b>${money(income.amount)}</b>${income.actual ? " · На руки по листку" : ""}`,
+      `К концу месяца: <b>≈ ${netMoney(s.forecast)}</b>`,
+      "",
       settings.schedule_start
-        ? `Осталось без записи по графику 2/2: ${s.remainingWorkDays} ${plural(s.remainingWorkDays, "смена", "смены", "смен")} до ${formatDateRu(to, { day: "numeric", month: "long" })}`
-        : "График не задан — укажи начало графика в настройках приложения, чтобы учесть будущие смены",
-      `При расчётной смене ${netMoney(s.projected)} итог составит ≈ <b>${netMoney(s.forecast)}</b>`,
-      NET_ESTIMATE, TAX_NOTE,
-    ];
-    lines.push(`📅 Завтра: ${nextDayText(addDays(today, 1), settings)}`);
-    return lines.join("\n");
+        ? `Осталось по графику: ${s.remainingWorkDays} ${plural(s.remainingWorkDays, "смена", "смены", "смен")}`
+        : "График не задан",
+      `В расчёте за смену: ${netMoney(s.projected)}`,
+      `📅 Завтра — ${nextDayText(addDays(today, 1), settings)}`,
+      "",
+      income.actual ? "<i>Прогноз и расчётная смена · оценка после НДФЛ</i>" : "<i>Суммы на руки · оценка после НДФЛ</i>",
+    ].join("\n");
   }
 
   async calendarCard(link: LinkRow, settings: Settings, monthKey: string): Promise<Card> {
@@ -530,23 +531,23 @@ class BotContext {
     const lines = [
       `📅 <b>${monthNameRu(`${monthKey}-01`)}</b>`,
       `<pre>${calendarGrid(monthKey, saved, settings, today)}</pre>`,
-      "▪ смена внесена · рабочий по графику ▸ сегодня",
+      "▪ внесено   · по графику   ▸ сегодня",
       "",
       earned.length ? `🧾 ${earned.length} ${plural(earned.length, "смена", "смены", "смен")} · ${integer(cases)} ${plural(cases, "чехол", "чехла", "чехлов")}` : "Отработанных смен пока нет.",
     ];
     if (monthKey <= monthKeyOf(today)) {
       const slip = await this.loadSlip(link.user_id, monthKey);
-      lines.push(earnedNetLine(total, slip ?? undefined), "", slip === null ? "Листок недоступен" : settlement(rows,today,slip).text);
+      const income = earnedNet(total, slip ?? undefined);
+      lines.push(`${income.actual ? "На руки по листку" : "На руки · оценка"}: <b>${money(income.amount)}</b>`);
     }
-    if (planned && monthKey >= monthKeyOf(today)) lines.push(`⏳ Впереди по графику: ${planned} ${plural(planned, "смена", "смены", "смен")}`);
+    if (planned && monthKey === monthKeyOf(today)) lines.push(`По графику впереди: ${planned} ${plural(planned, "смена", "смены", "смен")}`);
     const prev = shiftMonthKey(monthKey, -1), next = shiftMonthKey(monthKey, 1);
-    lines.push("", `◀️ /cal_${prev.replace("-", "_")} · /calendar · /cal_${next.replace("-", "_")} ▶️`);
+    const name = (key: string) => monthNameRu(key + "-01").split(" ")[0];
     return {
       text: lines.join("\n"),
       markup: { inline_keyboard: [[
-        { text: "◀️", callback_data: `cal:${prev}` },
-        { text: "Текущий месяц", callback_data: "v:calendar" },
-        { text: "▶️", callback_data: `cal:${next}` },
+        { text: `‹ ${name(prev)}`, callback_data: `cal:${prev}` },
+        { text: `${name(next)} ›`, callback_data: `cal:${next}` },
       ]] },
     };
   }
@@ -659,10 +660,8 @@ class BotContext {
   /** Карточка новым сообщением; `note` — короткая строка над карточкой (результат действия). */
   async sendCard(link: LinkRow, card: Card, note?: string) {
     const text = note ? `${note}\n\n${card.text}` : card.text;
-    // A sendMessage can carry only one kind of reply_markup. Keep the persistent
-    // keyboard and use short clickable calendar commands in this single reply.
-    // Legacy inline calendar messages remain editable through handleCallback.
-    await this.reply(link.user_id, link.chat_id, text);
+    await this.tg.sendMessage(link.chat_id, text, card.markup);
+    await this.logEvent(link.user_id, link.chat_id, "out", text);
   }
 
   async logEvent(userId: string | null, chatId: number, direction: "in" | "out", message: string) {

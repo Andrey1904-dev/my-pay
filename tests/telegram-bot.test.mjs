@@ -282,9 +282,9 @@ describe("отчёты", () => {
   test("/forecast объясняет оставшиеся смены", async () => {
     await send(bot, "Прогноз");
     const t = backend.lastText().replace(/\u00a0/g, " ");
-    assert.match(t, /Осталось без записи по графику 2\/2: 2 смены до 30 сентября/);
-    assert.match(t, /≈ <b>15 614,20 ₽<\/b>/);
-    assert.match(t, /Завтра: рабочий день, начало в 08:00/);
+    assert.match(t, /Осталось по графику: 2 смены/);
+    assert.match(t, /<b>≈ 15 614,20 ₽<\/b>/);
+    assert.match(t, /Завтра — рабочий день, начало в 08:00/);
   });
 
   test("/forecast без смен в месяце", async () => {
@@ -501,7 +501,7 @@ describe('итог за смену без inline-действий', () => {
     for (const data of ['q:500','add','set','holiday','undo','n:toggle','h:next']) await bot(telegramRequest(callbackUpdate(data)));
     for (const cmd of ['/start','/help','/menu','/today','/month','/forecast','/calendar','/settings','/last','/undo','/holiday','/notify_off','/notify_on']) await send(bot,cmd);
     assert.deepEqual(b.db.shifts,saved);
-    for (const msg of b.sent()) assert.deepEqual(msg.reply_markup,MAIN_KEYBOARD);
+    for (const msg of b.sent()) if (!msg.text.includes("<pre>")) assert.deepEqual(msg.reply_markup,MAIN_KEYBOARD);
     assert.ok(b.telegramCalls.some(c=>c.method==='setMyCommands'));
   });
 
@@ -534,12 +534,12 @@ describe('основная клавиатура и восстановленны�
     const b=linkedBackend({user_app_data:[{user_id:USER,payload:{transactions:[{id:'old',type:'expense',date:TODAY,amount:350,category:'Еда',note:'Обед'}],custom:{keep:true}},updated_at:'2026-09-28T00:00:00Z'}]});
     const bot=makeBot(b); await send(bot,'1200');
     const shifts=structuredClone(b.db.shifts),finance=structuredClone(b.db.user_app_data);
-    for (const [text,pattern] of [['📦 Сегодня',/Сегодня · Пн, 28 сентября/],['📊 Месяц',/Средняя смена:/],['🔮 Прогноз',/Уже заработано:[\s\S]*итог составит/],['📅 Календарь',/<pre>/],['💸 Расходы',/Потрачено:[\s\S]*350/],['⚙️ Ещё',/Настройки[\s\S]*\/help/]]) {
+    for (const [text,pattern] of [['📦 Сегодня',/Сегодня · Пн, 28 сентября/],['📊 Месяц',/Средняя смена:/],['🔮 Прогноз',/Уже заработано:[\s\S]*К концу месяца:/],['📅 Календарь',/<pre>/],['💸 Расходы',/Потрачено:[\s\S]*350/],['⚙️ Ещё',/Настройки[\s\S]*\/help/]]) {
       const before=b.sent().length;
       await send(bot,text);
       assert.equal(b.sent().length,before+1,text);
       assert.match(b.lastText(),pattern);
-      assert.deepEqual(b.sent().at(-1).reply_markup,MAIN_KEYBOARD);
+      if (!text.includes("Календарь")) assert.deepEqual(b.sent().at(-1).reply_markup,MAIN_KEYBOARD);
     }
     assert.deepEqual(b.db.shifts,shifts);
     assert.deepEqual(b.db.user_app_data,finance);
@@ -558,14 +558,20 @@ describe('основная клавиатура и восстановленны�
   test('календарь перелистывает существующую сетку, редактируя исходное сообщение', async () => {
     const b=linkedBackend();const bot=makeBot(b);
     await send(bot,'📅 Календарь');
-    assert.match(b.lastText(),/\/cal_2026_08 · \/calendar · \/cal_2026_10/);
+    assert.doesNotMatch(b.lastText(),/Аванс|НДФЛ|\/cal_/);
+    assert.deepEqual(b.sent().at(-1).reply_markup.inline_keyboard[0].map(x=>x.text),['‹ Август','Октябрь ›']);
+    await send(bot,'/cal_2026_12');
+    assert.equal(b.sent().at(-1).reply_markup.inline_keyboard[0][1].callback_data,'cal:2027-01');
+    assert.doesNotMatch(b.lastText(),/впереди/);
+    await send(bot,'/cal_2027_01');
+    assert.equal(b.sent().at(-1).reply_markup.inline_keyboard[0][0].callback_data,'cal:2026-12');
     await send(bot,'/cal_2026_08'); assert.match(b.lastText(),/Август 2026/);
     await send(bot,'/cal_2026_10'); assert.match(b.lastText(),/Октябрь 2026/);
     const sends=b.sent().length;
     await bot(telegramRequest(callbackUpdate('cal:2026-08',{messageId:77})));
     const edit=b.telegramCalls.filter(c=>c.method==='editMessageText').at(-1).payload;
     assert.equal(edit.message_id,77);assert.match(edit.text,/Август 2026/);
-    assert.equal(edit.reply_markup.inline_keyboard[0][2].callback_data,'cal:2026-09');
+    assert.equal(edit.reply_markup.inline_keyboard[0][1].callback_data,'cal:2026-09');
     await bot(telegramRequest(callbackUpdate('v:calendar',{messageId:77})));
     assert.match(b.lastText(),/Сентябрь 2026/);
     assert.equal(b.sent().length,sends);
@@ -659,7 +665,7 @@ test("Один набор смен в собранном PWA и обработч
   const bot = makeBot(b);
   await send(bot,"/forecast");
   assert.ok(b.lastText().replaceAll("\u00a0"," ").includes(text("monthForecast")));
-  assert.match(b.lastText(),/1 смена до/);
+  assert.match(b.lastText(),/1 смена/);
   await send(bot,"/month");
   assert.ok(b.lastText().replaceAll("\u00a0"," ").includes(text("slipSummary")));
   app.input("slip-advance", 1200);
@@ -758,11 +764,17 @@ test("Декабрь и январь: сайт, /month и /forecast раздел
       await send(bot,command);
       const lines=backend.lastText().replaceAll("\u00a0"," ").split("\n");
       const earned=lines.findIndex(l=>/заработано:/i.test(l));
-      const forecast=lines.findIndex(l=>/Прогноз месяца:|итог составит/.test(l));
+      const forecast=lines.findIndex(l=>/Прогноз месяца:|К концу месяца:/.test(l));
       assert.ok(earned>=0 && forecast>earned);
       assert.ok(lines[earned].includes(app.text("homeMonthTotal")));
       assert.ok(lines[forecast].includes(app.text("homeForecast")));
       assert.doesNotMatch(lines.join(" "),/97 608 ₽|До удержаний/);
+      if(command==="/forecast"){
+        assert.match(lines.at(-1),/оценка после НДФЛ/);
+        assert.equal(lines[earned].includes("по листку"),date===now);
+        if(date===now) assert.match(lines.join(" "),/0 смен/);
+        continue;
+      }
       assert.match(lines[forecast+1],/оценка при 13%/);
       assert.match(lines[forecast+2],/Год выплаты не определяем/);
     }

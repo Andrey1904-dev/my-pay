@@ -108,10 +108,10 @@ Deno.serve(async req => {
     for (const [label, needle] of [["📦 Сегодня", "Сегодня"], ["📊 Месяц", "Заработано"], ["🔮 Прогноз", "Уже заработано"], ["📅 Календарь", "<pre>"], ["💸 Расходы", "Расходы ·"], ["⚙️ Ещё", "Настройки"]]) {
       const before = messages.length;
       await send(label);
-      assert(messages.length === before + 1 && messages.at(-1)!.text.includes(needle) && JSON.stringify(messages.at(-1)!.reply_markup) === JSON.stringify(MAIN_KEYBOARD), `section ${label} opens once with main keyboard`);
+      assert(messages.length === before + 1 && messages.at(-1)!.text.includes(needle) && (label.includes("Календарь") || JSON.stringify(messages.at(-1)!.reply_markup) === JSON.stringify(MAIN_KEYBOARD)), `section ${label} opens once with main keyboard`);
     }
     await send("📅 Календарь");
-    assert(messages.at(-1)?.text.includes("/cal_"), "calendar has month navigation without replacing persistent keyboard");
+    assert(JSON.stringify(messages.at(-1)?.reply_markup).includes("cal:"), "calendar has month navigation without replacing persistent keyboard");
     const previousMonth = new Date(`${date.slice(0, 7)}-01T00:00:00Z`); previousMonth.setUTCMonth(previousMonth.getUTCMonth() - 1);
     const month = previousMonth.toISOString().slice(0, 7);
     await bot(post({ update_id: updateId++, callback_query: { id: "smoke-calendar", from: { id: chatId }, data: `cal:${month}`, message: { message_id: 1, chat: { id: chatId, type: "private" } } } }));
