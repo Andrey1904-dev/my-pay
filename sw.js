@@ -1,4 +1,4 @@
-const CACHE_NAME = "my-pay-v1.17";
+const CACHE_NAME = "my-pay-v1.17-cat";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -10,6 +10,8 @@ const APP_SHELL = [
   "./icon.svg",
   "./icon-192.png",
   "./icon-512.png",
+  "./apple-touch-icon.png",
+  "./icon-maskable-512.png",
   "./privacy.html",
   "./fonts/manrope-cyrillic-wght-normal.woff2",
   "./fonts/manrope-cyrillic-ext-wght-normal.woff2",

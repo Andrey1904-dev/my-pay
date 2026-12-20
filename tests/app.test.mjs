@@ -52,7 +52,7 @@ describe("загрузка и модель", () => {
     const fs = await import("node:fs");
     const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
     const v = read("src/app/config.js").match(/const APP_VERSION = "([\d.]+)"/)[1];
-    assert.match(read("sw.js"), new RegExp(`CACHE_NAME\\s*=\\s*"my-pay-v${v.replace(".", "\\.")}"`));
+    assert.match(read("sw.js"), new RegExp(`CACHE_NAME\\s*=\\s*"my-pay-v${v.replace(".", "\\.")}-cat"`));
     assert.match(read("index.html"), new RegExp(`script\\.js\\?v=${v.replace(".", "\\.")}"`));
     assert.match(read("sw.js"), new RegExp(`style\\.css\\?v=${v.replace(".", "\\.")}"`));
     assert.match(read("index.html"), new RegExp(`id="brandVersion">V${v.replace(".", "\\.")}<`));

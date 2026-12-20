@@ -22,3 +22,19 @@ test('production build contains the single PWA, privacy and install resources', 
   assert.equal(read('dist/index.html'), read('index.html'));
   assert.equal(existsSync(new URL('../dist/landing.js', import.meta.url)), false);
 });
+
+test('install icons have dedicated sizes, purposes and offline cache entries', () => {
+  const icons = JSON.parse(read('manifest.webmanifest')).icons;
+  const apple = read('index.html').match(/rel="apple-touch-icon" sizes="180x180" href="([^"]+)"/);
+  assert.ok(apple);
+  assert.deepEqual(icons.map(i=>[i.sizes,i.purpose]), [
+    ['192x192','any'], ['512x512','any'], ['512x512','maskable']
+  ]);
+  assert.equal(new Set(icons.map(i=>i.src)).size,3);
+  for (const {src,sizes} of [...icons,{src:'./'+apple[1],sizes:'180x180'}]) {
+    const png = readFileSync(new URL('../dist/'+src,import.meta.url));
+    assert.equal(png.toString('hex',0,8),'89504e470d0a1a0a');
+    assert.equal(png.readUInt32BE(16)+'x'+png.readUInt32BE(20),sizes);
+    assert.ok(read('dist/sw.js').includes('"'+src+'"'));
+  }
+});
