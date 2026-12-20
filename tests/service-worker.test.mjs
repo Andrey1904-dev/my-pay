@@ -12,9 +12,9 @@ function worker({ cacheKeys = [], fetchImpl = async () => { throw new Error('off
   return { handlers, deleted, puts };
 }
 test('activation removes only this app’s obsolete cache', async () => {
-  const w = worker({ cacheKeys: ['my-pay-v1.16', 'my-pay-v1.17', 'my-pay-v1.17-cat', 'my-pay-v1.18', 'another-app-v1'] });
+  const w = worker({ cacheKeys: ['my-pay-v1.16', 'my-pay-v1.17', 'my-pay-v1.17-cat', 'my-pay-v1.18', 'my-pay-v1.19', 'another-app-v1'] });
   let done; w.handlers.activate({ waitUntil(p) { done = p; } }); await done;
-  assert.deepEqual(w.deleted, ['my-pay-v1.16', 'my-pay-v1.17', 'my-pay-v1.17-cat']);
+  assert.deepEqual(w.deleted, ['my-pay-v1.16', 'my-pay-v1.17', 'my-pay-v1.17-cat', 'my-pay-v1.18']);
 });
 test('offline app navigation returns its own shell and assets never receive HTML fallback', async () => {
   const w = worker({ match: async key => key === './app.html' ? new Response('<html>app</html>') : undefined });

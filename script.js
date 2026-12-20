@@ -2058,7 +2058,7 @@
   }
 
   // src/app/config.js
-  var APP_VERSION = "1.18";
+  var APP_VERSION = "1.19";
   var CACHE_VERSION = "my-pay-v" + APP_VERSION;
 
   // src/app/backup.js
