@@ -128,7 +128,7 @@ test('name and overrides use durable extra queue and restore after reconnect', a
     await until(()=>backend.control.listener);backend.control.failWrites=true;
     app.MyPay.openSettings();app.input('settingDisplayName','Без сети');await app.MyPay.saveSettings();
     app.MyPay.selectCalendarDate(day);app.input('calendarWorkday','off');await tick();
-    assert.equal(app.text('greetingTitle'),'Без сети ❤️');assert.equal(app.MyPay.loadQueue().find(x=>x.type==='saveExtra').extra.workdayOverrides[day],false);
+    assert.equal(app.text('greetingTitle'),'Без сети ❤️');assert.equal(app.MyPay.loadQueue().flatMap(x=>x.changes || []).find(c=>c.path.join('.')==='workdayOverrides.'+day).to,false);
     const storage=Object.fromEntries(Object.keys(app.window.localStorage).map(k=>[k,app.window.localStorage.getItem(k)]));
     backend.control.failWrites=false;const restored=open({supabase:backend.sdk,storage});
     try {

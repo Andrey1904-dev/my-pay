@@ -36,7 +36,7 @@ test('metadata snapshot survives a reload before sync', async () => {
   backend.control.failWrites = true;
   app.input('templateName', 'Шаблон'); app.input('templateCases', 350); await app.MyPay.saveTemplate(); await tick(10);
   const cached = storage(app);
-  assert.equal(app.MyPay.loadQueue().find(op => op.type === 'saveExtra').extra.templates.length, 2);
+  assert.equal(app.MyPay.loadQueue().find(op => op.type === 'saveExtra').changes.find(c => c.path[0] === 'templates').to.length, 2);
   backend.control.failWrites = false;
   const restored = await open(backend, { storage: cached });
   assert.equal(restored.MyPay.state.extra.templates[1].cases, 350);
@@ -201,4 +201,124 @@ test('comparison uses a historical PWA snapshot and Telegram update remains visi
   assert.equal(reloaded.MyPay.state.shifts[key()].total,4165);
   assert.equal(reloaded.MyPay.state.shifts[previous].total,4000);
   assert.equal(backend.db.shifts.length,2);
+});
+
+const september = { now: '2026-09-20T08:00:00Z' };
+function payrollBackend() {
+  const users = ['user-a','user-b'];
+  return createFakeSupabase({ tables: {
+    user_app_data: users.map(user_id => ({ user_id, payload: {
+      slips: {'2026-09':{advance:100, legacy:'keep'},'2025-03':{second:999}},
+      payday:{advanceDay:25,salaryDay:10}, transactions:[{id:'old'}], unknown:{history:[1,2]},
+    }})),
+    settings: users.map(user_id => ({ user_id,base_pay:2415,holiday_pay:4050,case_price:8.05,piece_percent:25,schedule_start:'2026-09-01' })),
+    shifts: users.flatMap(user_id => [10,12].map(day => ({ user_id, work_date:'2026-09-'+day,cases:100,
+      is_holiday:false,base_pay:2415,piece_rate:1.75,piece_pay:175,total_pay:2590,updated_at:'v1' }))),
+  }});
+}
+async function saveSlip(app,values) {
+  for (const [field,value] of Object.entries(values)) app.input('slip-'+field,value);
+  await app.$('saveSlip').onclick();
+}
+test('release guard: stale payday edit preserves newer slip, tariffs, history and second account',async()=>{
+  const b=payrollBackend(), a=await open(b,september), stale=await open(b,september);
+  const other=structuredClone(b.db.user_app_data[1]);
+  a.MyPay.openShiftModal('2026-09-10'); a.input('modalCases',101); await a.MyPay.saveModal();
+  await a.MyPay.flushCloudQueue();
+  await saveSlip(a,{advance:500,withheld:75});
+  a.MyPay.openSettings(); a.input('settingBase',3100); a.input('settingAdvanceDay',22); await a.MyPay.saveSettings();
+  stale.MyPay.openSettings(); stale.input('settingSalaryDay',9); await stale.MyPay.saveSettings();
+  const p=b.db.user_app_data[0].payload;
+  assert.deepEqual(p.slips,{'2026-09':{advance:500,withheld:75,legacy:'keep'},'2025-03':{second:999}});
+  assert.deepEqual(p.payday,{advanceDay:22,salaryDay:9});
+  assert.deepEqual(p.transactions,[{id:'old'}]);
+  assert.deepEqual(p.unknown,{history:[1,2]});
+  assert.deepEqual(b.db.shifts.map(r=>r.total_pay),[2591.75,2590,2590,2590]);
+  assert.deepEqual(b.db.settings.map(r=>[r.base_pay,r.case_price]),[[3100,8.05],[2415,8.05]]);
+  assert.deepEqual(b.db.user_app_data[1],other);
+});
+test('CAS retry merges another tab between read and write, different months and fields',async()=>{
+  const b=payrollBackend(), a=await open(b,september), c=await open(b,september);
+  let writes=0;
+  b.control.beforeRequest=async ({table,method,body})=>{
+    if(table==='user_app_data' && method==='PATCH' && ++writes===1) {
+      assert.equal(body.payload._myPaySlipWrite,body.updated_at);
+      await saveSlip(c,{withheld:75});
+      c.MyPay.shiftMonth(-1);
+      await saveSlip(c,{gross:3500});
+    }
+  };
+  await saveSlip(a,{advance:700});
+  assert.equal(writes,4);
+  const p=b.db.user_app_data[0].payload;
+  assert.deepEqual(p.slips['2026-09'],{advance:700,withheld:75,legacy:'keep'});
+  assert.deepEqual(p.slips['2026-08'],{gross:3500});
+  assert.equal(a.MyPay.loadQueue().length,0);
+});
+test('lost acknowledgement: replay is a no-op, conflicting edit stays local',async()=>{
+  const b=payrollBackend(), a=await open(b,september), stale=await open(b,september);
+  b.control.failWrites=true;
+  await saveSlip(a,{advance:500,withheld:0});
+  const cached=storage(a);
+  b.control.failWrites=false;
+  await a.MyPay.flushCloudQueue();
+  const committed=structuredClone(b.db.user_app_data);
+  let writes=0;
+  b.control.beforeRequest=({table,method})=>{ if(table==='user_app_data' && method!=='GET') writes++; };
+  const again=await open(b,{...september,storage:cached});
+  assert.equal(again.MyPay.loadQueue().length,0);
+  await saveSlip(stale,{advance:200});
+  assert.equal(stale.MyPay.loadQueue().length,1);
+  assert.match(stale.text('cloudNotice'),/другой вкладке/);
+  assert.equal(writes,0);
+  assert.deepEqual(b.db.user_app_data,committed);
+  await stale.$('cloudNotice').querySelector('.metadata-conflict').onclick();
+  assert.equal(stale.MyPay.loadQueue().length,0);
+  assert.equal(stale.MyPay.state.extra.slips['2026-09'].advance,500);
+  assert.equal(writes,0);
+  await saveSlip(a,{withheld:''});
+  assert.deepEqual(b.db.user_app_data[0].payload.slips['2026-09'],{advance:500,legacy:'keep'});
+});
+test('old offline snapshot cannot replace newer payroll values',async()=>{
+  const b=payrollBackend(), original=structuredClone(b.db.user_app_data);
+  const app=await open(b,{...september,storage:{myPayDataOwner:'user-a',myPayCloudQueue:[
+    {type:'saveExtra',userId:'user-a',id:'legacy',extra:{slips:{'2026-09':{advance:99}}}},
+  ]}});
+  assert.deepEqual(b.db.user_app_data,original);
+  assert.equal(app.MyPay.loadQueue()[0].id,'legacy');
+});
+
+test('two tabs with shared browser storage keep separate offline edits and cached history',async()=>{
+  const b=payrollBackend(), a=await open(b,september), stale=await open(b,september);
+  Object.defineProperty(stale.window,'localStorage',{value:a.window.localStorage});
+  b.control.failWrites=true;
+  await saveSlip(a,{advance:501});
+  stale.MyPay.openSettings(); stale.input('settingSalaryDay',8); await stale.MyPay.saveSettings();
+  const cached=JSON.parse(a.window.localStorage.getItem('myPayExtra'));
+  assert.equal(cached.slips['2026-09'].advance,501);
+  assert.equal(cached.payday.salaryDay,8);
+  assert.equal(a.MyPay.loadQueue().length,2);
+  assert.ok(a.MyPay.loadQueue().every(op=>op.changes.length===1 && !op.extra));
+  b.control.failWrites=false;
+  await Promise.all([a.MyPay.flushCloudQueue(),stale.MyPay.flushCloudQueue()]);
+  assert.equal(a.MyPay.loadQueue().length,0);
+  assert.equal(b.db.user_app_data[0].payload.slips['2026-09'].advance,501);
+  assert.equal(b.db.user_app_data[0].payload.payday.salaryDay,8);
+  assert.equal(b.db.user_app_data[1].payload.slips['2026-09'].advance,100);
+});
+
+test('a different account cannot replay a queued payslip or see it in the current cache',async()=>{
+  const b=payrollBackend(), a=await open(b,september);
+  b.control.failWrites=true;
+  await saveSlip(a,{advance:800});
+  const other=createFakeSupabase({userId:'user-b',tables:{user_app_data:[b.db.user_app_data[1]]}});
+  const tab=await open(other,{...september,storage:storage(a)});
+  assert.equal(tab.MyPay.loadQueue().length,0);
+  assert.equal(tab.MyPay.state.extra.slips['2026-09'].advance,100);
+  await saveSlip(tab,{advance:300});
+  assert.equal(other.db.user_app_data[0].payload.slips['2026-09'].advance,300);
+  b.control.failWrites=false;
+  const back=await open(b,{...september,storage:storage(tab)});
+  assert.equal(back.MyPay.state.extra.slips['2026-09'].advance,800);
+  assert.equal(back.MyPay.loadQueue().length,0);
 });

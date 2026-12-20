@@ -1,3 +1,4 @@
+import { metadataChanges, mergeMetadata } from "./metadata.js";
 import { PAY, fixedPart } from "../../supabase/functions/_shared/pay.ts";
 import { workNow } from './utils.js';
 // Состояние, нормализация и локальное хранение.
@@ -64,8 +65,35 @@ export const state = {
 
 if (!state.shifts || typeof state.shifts !== "object" || Array.isArray(state.shifts)) state.shifts = {};
 
-export function save() {
-  localStorage.setItem("myPaySettings", JSON.stringify(state.settings));
-  localStorage.setItem("myPayShifts", JSON.stringify(state.shifts));
-  localStorage.setItem("myPayExtra", JSON.stringify(state.extra));
+// An inactive tab must not roll the shared browser cache back when saving
+// an unrelated setting. The durable per-account edits remain authoritative.
+let cachedOwner = localStorage.getItem("myPayDataOwner");
+let cached;
+function cacheState() {
+  const { settings, shifts, extra } = state;
+  return structuredCloneSafe({ settings, shifts, extra });
+}
+
+export function save(replace = false) {
+  const owner = localStorage.getItem("myPayDataOwner");
+  if (!replace && cachedOwner !== owner) return;
+  const snapshot = cacheState();
+  const next = cacheState();
+  if (owner && cached && !replace) {
+    for (const [section,key] of [["settings","myPaySettings"],["shifts","myPayShifts"]]) {
+      const current = load(key, {}) || {};
+      for (const k of new Set([...Object.keys(current), ...Object.keys(snapshot[section])])) {
+        if (JSON.stringify(snapshot[section][k]) !== JSON.stringify(cached[section][k])) continue;
+        if (Object.hasOwn(current,k)) next[section][k] = current[k];
+        else delete next[section][k];
+      }
+    }
+    const current = load("myPayExtra", {}) || {};
+    next.extra = mergeMetadata(current, metadataChanges(cached.extra, snapshot.extra))?.payload ?? current;
+  }
+  localStorage.setItem("myPaySettings", JSON.stringify(next.settings));
+  localStorage.setItem("myPayShifts", JSON.stringify(next.shifts));
+  localStorage.setItem("myPayExtra", JSON.stringify(next.extra));
+  cachedOwner = owner;
+  cached = snapshot;
 }

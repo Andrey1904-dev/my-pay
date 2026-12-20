@@ -4,7 +4,7 @@ import { accountId } from './cloud.js';
 import { normalizeSettings, save, state } from './state.js';
 import { $, clamp, num } from './utils.js';
 import { closeModal, openModal, showToast } from './dialogs.js';
-import { cloudSaveExtra, cloudSaveSettings } from './cloud.js';
+import { cloudSaveExtra, cloudSaveSettings, settingsPayload } from './cloud.js';
 import { renderAll } from './dashboard.js';
 
 export function openSettings() {
@@ -18,6 +18,7 @@ export function openSettings() {
 }
 
 export async function saveSettings() {
+  const before = settingsPayload();
   state.settings = normalizeSettings({
     basePay: $("settingBase").value, holidayPay: $("settingHoliday").value, casePrice: $("settingPrice").value,
     percent: $("settingPercent").value, scheduleStart: $("settingStart").value || state.settings.scheduleStart
@@ -28,7 +29,7 @@ export async function saveSettings() {
   state.extra.displayName = name; state.extra.payday = payday;
   save(); renderAll(); closeModal("settingsModal");
   const [extraOk, settingsOk] = accountId() ? await Promise.all([
-    extraChanged ? cloudSaveExtra() : true, cloudSaveSettings()
+    extraChanged ? cloudSaveExtra() : true, cloudSaveSettings(before)
   ]) : [true, true];
   showToast(extraOk && settingsOk ? "Настройки обновлены ✓" : "Настройки сохранены на устройстве, но не в облако");
 }

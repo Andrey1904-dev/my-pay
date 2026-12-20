@@ -101,3 +101,37 @@ test('daily total SQL: service-only, atomic deduplication, compare-and-swap and 
     assert.equal((await db.query('select * from public.telegram_reminder_deliveries')).rows.length,0);
   } finally { await db.close(); }
 });
+
+test('mixed clients: 1.14 cannot remove or rewind slips, conditional 1.15 edits and RLS still work',async()=>{
+  const db=new PGlite();
+  try {
+    await db.exec(`
+      create role authenticated;
+      create schema auth;
+      create table auth.users(id uuid primary key);
+      create function auth.uid() returns uuid language sql stable as $$ select current_setting('request.jwt.claim.sub')::uuid $$;
+      grant usage on schema auth to authenticated;
+      insert into auth.users values ('${a}'), ('${b}');
+    `);
+    await db.exec(read('SUPABASE_ULTRA.sql'));
+    const guard=read('supabase/updates/20261220_guard_payslips.sql');
+    await db.exec(guard);
+    await db.exec(guard);
+    await db.exec(`insert into public.user_app_data(user_id,payload,updated_at)
+      values ('${a}','{"slips":{"2026-09":{"advance":100}}}','2026-09-10T00:00:00Z'), ('${b}','{}',now());
+      set role authenticated; set request.jwt.claim.sub='${a}';`);
+    const stamp=n=>'2026-09-10T00:00:00.00'+n+'Z';
+    const write=async (from,to,payload,user=a)=>(await db.query(
+      'update public.user_app_data set payload=$1::jsonb, updated_at=$2 where user_id=$3 and updated_at=$4 returning payload',
+      [JSON.stringify(payload),stamp(to),user,stamp(from)])).rows;
+    const slips={'2026-09':{advance:500,withheld:75}};
+    assert.deepEqual(await write(0,1,{slips,_myPaySlipWrite:stamp(1)}),[{payload:{slips}}]);
+    assert.deepEqual(await write(0,2,{theme:'dark'}),[]);
+    assert.deepEqual(await write(1,2,{payday:{salaryDay:9}}),[{payload:{payday:{salaryDay:9},slips}}]);
+    assert.deepEqual(await write(2,3,{slips:{},_myPaySlipWrite:stamp(1)}),[{payload:{slips}}]);
+    assert.deepEqual(await write(3,4,{slips:{},_myPaySlipWrite:stamp(4)}),[{payload:{slips:{}}}]);
+    assert.equal((await db.query('select user_id from public.user_app_data')).rows.length,1);
+    await db.exec('reset role');
+    assert.deepEqual((await db.query('select payload from public.user_app_data where user_id=$1',[b])).rows,[{payload:{}}]);
+  } finally {await db.close();}
+});

@@ -237,6 +237,59 @@
     return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth();
   }
 
+  // src/app/metadata.js
+  var fields = ["theme", "displayName", "templates", "undo"];
+  var maps = ["payday", "shiftMeta", "workdayOverrides", "slips"];
+  var slipFields = ["gross", "withheld", "advance", "net", "second"];
+  var keys = (a, b) => /* @__PURE__ */ new Set([...Object.keys(a || {}), ...Object.keys(b || {})]);
+  var same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  var read = (obj, path) => path.reduce((v, k) => v?.[k], obj);
+  function validPath([root, key, field, ...rest]) {
+    if (rest.length) return false;
+    if (fields.includes(root)) return key === void 0;
+    if (root === "payday") return ["advanceDay", "salaryDay"].includes(key) && field === void 0;
+    if (root === "slips") return /^\d{4}-\d{2}$/.test(key) && slipFields.includes(field);
+    return ["shiftMeta", "workdayOverrides"].includes(root) && /^\d{4}-\d{2}-\d{2}$/.test(key) && field === void 0;
+  }
+  function metadataChanges(before, after) {
+    const changes = [];
+    function add(...path) {
+      const from = read(before, path), to = read(after, path);
+      if (validPath(path) && !same(from, to)) changes.push({ path, from, to });
+    }
+    for (const root of fields) add(root);
+    for (const root of maps) {
+      for (const key of keys(before[root], after[root])) {
+        if (root === "slips") {
+          for (const field of slipFields) add(root, key, field);
+        } else add(root, key);
+      }
+    }
+    return structuredCloneSafe(changes);
+  }
+  function mergeMetadata(remote, changes) {
+    const current = normalizeExtra(remote);
+    const payload = structuredCloneSafe(remote);
+    let changed = false;
+    for (const { path, from, to } of changes) {
+      if (!validPath(path)) return null;
+      const value = read(current, path);
+      if (same(value, to)) continue;
+      if (!same(value, from)) return null;
+      let target = payload;
+      for (const key2 of path.slice(0, -1)) {
+        if (target[key2] == null) target[key2] = key2 === "payday" ? { ...current.payday } : {};
+        if (typeof target[key2] !== "object" || Array.isArray(target[key2])) return null;
+        target = target[key2];
+      }
+      const key = path.at(-1);
+      if (to === void 0) delete target[key];
+      else target[key] = to;
+      changed = true;
+    }
+    return { payload, changed };
+  }
+
   // src/app/state.js
   var DEFAULTS = { basePay: fixedPart(), holidayPay: fixedPart(true), casePrice: PAY.caseRate, percent: PAY.casePercent, scheduleStart: todayKey() };
   var EXTRA_DEFAULTS = {
@@ -304,10 +357,34 @@
     modalDate: null
   };
   if (!state.shifts || typeof state.shifts !== "object" || Array.isArray(state.shifts)) state.shifts = {};
-  function save() {
-    localStorage.setItem("myPaySettings", JSON.stringify(state.settings));
-    localStorage.setItem("myPayShifts", JSON.stringify(state.shifts));
-    localStorage.setItem("myPayExtra", JSON.stringify(state.extra));
+  var cachedOwner = localStorage.getItem("myPayDataOwner");
+  var cached;
+  function cacheState() {
+    const { settings, shifts, extra } = state;
+    return structuredCloneSafe({ settings, shifts, extra });
+  }
+  function save(replace = false) {
+    const owner = localStorage.getItem("myPayDataOwner");
+    if (!replace && cachedOwner !== owner) return;
+    const snapshot = cacheState();
+    const next = cacheState();
+    if (owner && cached && !replace) {
+      for (const [section, key] of [["settings", "myPaySettings"], ["shifts", "myPayShifts"]]) {
+        const current2 = load(key, {}) || {};
+        for (const k of /* @__PURE__ */ new Set([...Object.keys(current2), ...Object.keys(snapshot[section])])) {
+          if (JSON.stringify(snapshot[section][k]) !== JSON.stringify(cached[section][k])) continue;
+          if (Object.hasOwn(current2, k)) next[section][k] = current2[k];
+          else delete next[section][k];
+        }
+      }
+      const current = load("myPayExtra", {}) || {};
+      next.extra = mergeMetadata(current, metadataChanges(cached.extra, snapshot.extra))?.payload ?? current;
+    }
+    localStorage.setItem("myPaySettings", JSON.stringify(next.settings));
+    localStorage.setItem("myPayShifts", JSON.stringify(next.shifts));
+    localStorage.setItem("myPayExtra", JSON.stringify(next.extra));
+    cachedOwner = owner;
+    cached = snapshot;
   }
 
   // src/app/pay.js
@@ -542,15 +619,15 @@
     const key = monthPrefix(month).slice(0, 7);
     return settlement(monthEntries(month).map((e) => asRow(e)), dateKey(today), state.extra.slips?.[key]);
   }
-  var fields = ["gross", "withheld", "advance", "net", "second"];
+  var fields2 = ["gross", "withheld", "advance", "net", "second"];
   function renderSlip() {
     const key = monthPrefix(state.calendarDate).slice(0, 7);
     $("slipSummary").textContent = payroll(state.calendarDate).text;
     $("slipMonth").textContent = dateText(state.calendarDate, { month: "long", year: "numeric" });
-    for (const field of fields) $("slip-" + field).value = state.extra.slips?.[key]?.[field] ?? "";
+    for (const field of fields2) $("slip-" + field).value = state.extra.slips?.[key]?.[field] ?? "";
     $("saveSlip").onclick = async () => {
       const slip = {};
-      for (const field of fields) {
+      for (const field of fields2) {
         const input = $("slip-" + field);
         if (!input.reportValidity()) return;
         if (input.value !== "") slip[field] = Number(input.value);
@@ -683,14 +760,14 @@
     }).join("");
   }
   async function clearMonth() {
-    const keys = Object.keys(state.shifts).filter((k) => k.startsWith(monthPrefix(state.calendarDate)));
-    if (!keys.length) {
+    const keys2 = Object.keys(state.shifts).filter((k) => k.startsWith(monthPrefix(state.calendarDate)));
+    if (!keys2.length) {
       showToast("\u0412 \u044D\u0442\u043E\u043C \u043C\u0435\u0441\u044F\u0446\u0435 \u043D\u0435\u0447\u0435\u0433\u043E \u0443\u0434\u0430\u043B\u044F\u0442\u044C");
       return;
     }
-    const ok = await confirmAction({ title: "\u041E\u0447\u0438\u0441\u0442\u0438\u0442\u044C \u043C\u0435\u0441\u044F\u0446?", text: `\u0411\u0443\u0434\u0443\u0442 \u0443\u0434\u0430\u043B\u0435\u043D\u044B \u0432\u0441\u0435 \u0441\u043C\u0435\u043D\u044B \u0437\u0430 ${dateText(state.calendarDate, { month: "long", year: "numeric" })} \u2014 ${keys.length} ${plural(keys.length, "\u0437\u0430\u043F\u0438\u0441\u044C", "\u0437\u0430\u043F\u0438\u0441\u0438", "\u0437\u0430\u043F\u0438\u0441\u0435\u0439")}. \u042D\u0442\u043E \u0434\u0435\u0439\u0441\u0442\u0432\u0438\u0435 \u043D\u0435\u043B\u044C\u0437\u044F \u043E\u0442\u043C\u0435\u043D\u0438\u0442\u044C.`, okText: "\u0423\u0434\u0430\u043B\u0438\u0442\u044C \u0432\u0441\u0451" });
+    const ok = await confirmAction({ title: "\u041E\u0447\u0438\u0441\u0442\u0438\u0442\u044C \u043C\u0435\u0441\u044F\u0446?", text: `\u0411\u0443\u0434\u0443\u0442 \u0443\u0434\u0430\u043B\u0435\u043D\u044B \u0432\u0441\u0435 \u0441\u043C\u0435\u043D\u044B \u0437\u0430 ${dateText(state.calendarDate, { month: "long", year: "numeric" })} \u2014 ${keys2.length} ${plural(keys2.length, "\u0437\u0430\u043F\u0438\u0441\u044C", "\u0437\u0430\u043F\u0438\u0441\u0438", "\u0437\u0430\u043F\u0438\u0441\u0435\u0439")}. \u042D\u0442\u043E \u0434\u0435\u0439\u0441\u0442\u0432\u0438\u0435 \u043D\u0435\u043B\u044C\u0437\u044F \u043E\u0442\u043C\u0435\u043D\u0438\u0442\u044C.`, okText: "\u0423\u0434\u0430\u043B\u0438\u0442\u044C \u0432\u0441\u0451" });
     if (!ok) return;
-    const results = await Promise.all(keys.map(async (k) => [k, accountId() ? await cloudDeleteShift(k) : true]));
+    const results = await Promise.all(keys2.map(async (k) => [k, accountId() ? await cloudDeleteShift(k) : true]));
     const failed = results.filter(([, done]) => !done);
     results.filter(([, done]) => done).forEach(([k]) => {
       delete state.shifts[k];
@@ -1240,7 +1317,12 @@
     } catch {
     }
   }
+  var extraBaseline;
+  function rememberExtra() {
+    extraBaseline = structuredCloneSafe(state.extra);
+  }
   async function initCloudAuth() {
+    rememberExtra();
     if (db) loadAuthProviders();
     if (!db) {
       greetingPending = false;
@@ -1344,7 +1426,7 @@
     state.extra = normalizeExtra({});
     localStorage.removeItem("myPayCloudQueue");
     localStorage.removeItem("myPayDataOwner");
-    save();
+    save(true);
     renderAll();
     showAuth(true);
     backAuth();
@@ -1376,7 +1458,7 @@
     state.extra = normalizeExtra({ theme: keepTheme });
     localStorage.removeItem("myPayCloudQueue");
     localStorage.removeItem("myPayDataOwner");
-    save();
+    save(true);
     renderAll();
     showAuth(true);
     backAuth();
@@ -1389,6 +1471,7 @@
     n.querySelector("span").textContent = text || "\u041E\u0431\u043B\u0430\u043A\u043E \u043D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u043D\u043E \u2014 \u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u0435 \u0440\u0430\u0431\u043E\u0442\u0430\u0435\u0442 \u0432 \u043B\u043E\u043A\u0430\u043B\u044C\u043D\u043E\u043C \u0440\u0435\u0436\u0438\u043C\u0435. \u0421\u0438\u043D\u0445\u0440\u043E\u043D\u0438\u0437\u0430\u0446\u0438\u044F \u0432\u043A\u043B\u044E\u0447\u0438\u0442\u0441\u044F, \u043A\u043E\u0433\u0434\u0430 \u043F\u043E\u044F\u0432\u0438\u0442\u0441\u044F \u0441\u0432\u044F\u0437\u044C \u0441 Supabase.";
   }
   function hideCloudNotice() {
+    $("cloudNotice")?.querySelector(".metadata-conflict")?.remove();
     $("cloudNotice")?.classList.add("hidden");
   }
   var afterLoginInFlight = null;
@@ -1404,14 +1487,16 @@
         state.extra = normalizeExtra({ theme: state.extra.theme });
         state.homeDirty = false;
         saveQueue([]);
-        save();
       }
+      rememberExtra();
       localStorage.setItem("myPayDataOwner", currentUser.id);
+      save(true);
       const synced = await cloudLoad();
       if (!synced) {
         if (!navigator.onLine || !db || loadQueue().some((op) => op.userId === currentUser.id)) {
           showAuth(false);
-          showCloudNotice("\u041D\u0435\u0442 \u0441\u0435\u0442\u0438 \u2014 \u0440\u0430\u0431\u043E\u0442\u0430\u0435\u043C \u043E\u0444\u043B\u0430\u0439\u043D. \u0418\u0437\u043C\u0435\u043D\u0435\u043D\u0438\u044F \u0441\u0438\u043D\u0445\u0440\u043E\u043D\u0438\u0437\u0438\u0440\u0443\u044E\u0442\u0441\u044F \u0430\u0432\u0442\u043E\u043C\u0430\u0442\u0438\u0447\u0435\u0441\u043A\u0438, \u043A\u043E\u0433\u0434\u0430 \u0441\u0432\u044F\u0437\u044C \u043F\u043E\u044F\u0432\u0438\u0442\u0441\u044F.");
+          if (!$("cloudNotice").querySelector(".metadata-conflict"))
+            showCloudNotice("\u041D\u0435\u0442 \u0441\u0435\u0442\u0438 \u2014 \u0440\u0430\u0431\u043E\u0442\u0430\u0435\u043C \u043E\u0444\u043B\u0430\u0439\u043D. \u0418\u0437\u043C\u0435\u043D\u0435\u043D\u0438\u044F \u0441\u0438\u043D\u0445\u0440\u043E\u043D\u0438\u0437\u0438\u0440\u0443\u044E\u0442\u0441\u044F \u0430\u0432\u0442\u043E\u043C\u0430\u0442\u0438\u0447\u0435\u0441\u043A\u0438, \u043A\u043E\u0433\u0434\u0430 \u0441\u0432\u044F\u0437\u044C \u043F\u043E\u044F\u0432\u0438\u0442\u0441\u044F.");
           renderAll();
           showToast("\u0418\u0437\u043C\u0435\u043D\u0435\u043D\u0438\u044F \u0441\u043E\u0445\u0440\u0430\u043D\u0435\u043D\u044B \u043D\u0430 \u0443\u0441\u0442\u0440\u043E\u0439\u0441\u0442\u0432\u0435 \u0438 \u0436\u0434\u0443\u0442 \u0441\u0438\u043D\u0445\u0440\u043E\u043D\u0438\u0437\u0430\u0446\u0438\u0438");
           startCloudRefresh();
@@ -1462,7 +1547,7 @@
     cloudLoadInFlight = (async () => {
       try {
         await flushCloudQueue();
-        if (currentUser?.id !== userId || loadQueue().some((op) => op.userId === userId)) return false;
+        if (currentUser?.id !== userId || localStorage.getItem("myPayDataOwner") !== userId || loadQueue().some((op) => op.userId === userId)) return false;
         const revision = localRevision;
         const [settingsResult, shiftsResult, profileResult, extraResult] = await Promise.all([
           db.from("settings").select("*").eq("user_id", userId).maybeSingle(),
@@ -1470,7 +1555,7 @@
           db.from("profiles").select("id,name").eq("id", userId).maybeSingle(),
           db.from(CLOUD_EXTRA_TABLE).select("payload").eq("user_id", userId).maybeSingle()
         ]);
-        if (currentUser?.id !== userId || loadQueue().some((op) => op.userId === userId)) return false;
+        if (currentUser?.id !== userId || localStorage.getItem("myPayDataOwner") !== userId || loadQueue().some((op) => op.userId === userId)) return false;
         if (revision !== localRevision) return false;
         for (const result of [settingsResult, shiftsResult, profileResult, extraResult]) {
           if (result.error) throw result.error;
@@ -1492,7 +1577,8 @@
           correctLegacyShift({ rate: x.piece_rate, cases: num2(x.cases), holiday: !!x.is_holiday, base: num2(x.base_pay), piece: num2(x.piece_pay), total: num2(x.total_pay) })
         ]));
         state.extra = normalizeExtra(extraResult.data?.payload || { theme: state.extra.theme });
-        save();
+        rememberExtra();
+        save(true);
         applyTheme();
         syncHomeInputsFromCloud();
         hideCloudNotice();
@@ -1528,9 +1614,12 @@
   function accountId() {
     return currentUser?.id || localStorage.getItem("myPayDataOwner");
   }
-  async function cloudSaveSettings() {
+  async function cloudSaveSettings(before) {
     if (!accountId()) return false;
-    queueCloudOp({ type: "saveSettings", settings: settingsPayload() });
+    const settings = settingsPayload();
+    const keys2 = Object.keys(settings).filter((k) => k !== "user_id" && settings[k] !== before?.[k]);
+    if (!keys2.length) return true;
+    queueCloudOp({ type: "saveSettings", settings, before, keys: keys2 });
     return flushCloudQueue();
   }
   async function cloudSaveProfile(name) {
@@ -1560,16 +1649,26 @@
     queueCloudOp({ type: "saveExtra", extra: state.extra });
     return flushCloudQueue();
   }
+  var patchPrefix = "myPayPatch:";
   function loadQueue() {
+    const ops = [];
     try {
-      const q = JSON.parse(localStorage.getItem("myPayCloudQueue") || "[]");
-      return Array.isArray(q) ? q.filter((x) => x && typeof x === "object") : [];
+      const old = JSON.parse(localStorage.getItem("myPayCloudQueue") || "[]");
+      if (Array.isArray(old)) ops.push(...old.filter((x) => x && typeof x === "object"));
     } catch {
-      return [];
     }
+    for (const key of Object.keys(localStorage)) {
+      if (!key.startsWith(patchPrefix)) continue;
+      try {
+        const item = JSON.parse(localStorage.getItem(key));
+        if (item?.userId === accountId() && key === patchPrefix + item.id) ops.push(item);
+      } catch {
+      }
+    }
+    return ops.sort((a, b) => a.queuedAt - b.queuedAt);
   }
   function saveQueue(q) {
-    localStorage.setItem("myPayCloudQueue", JSON.stringify(q));
+    localStorage.setItem("myPayCloudQueue", JSON.stringify(q.filter((op) => !op.separate)));
   }
   function shiftVersions(userId) {
     try {
@@ -1622,6 +1721,18 @@
     localRevision++;
     const isShift = (type) => type === "saveShift" || type === "deleteShift";
     const userId = currentUser?.id || localStorage.getItem("myPayDataOwner") || null;
+    if (userId && ["saveExtra", "saveSettings"].includes(op.type)) {
+      const id = crypto.randomUUID();
+      const queuedAt = Math.max(Date.now(), ...loadQueue().map((x) => (x.queuedAt || 0) + 1));
+      if (op.type === "saveExtra") {
+        const changes = metadataChanges(extraBaseline || normalizeExtra({}), op.extra);
+        if (!changes.length) return;
+        op = { type: op.type, changes };
+      }
+      localStorage.setItem(patchPrefix + id, JSON.stringify({ ...op, id, userId, queuedAt, separate: true }));
+      if (op.type === "saveExtra") rememberExtra();
+      return;
+    }
     const old = loadQueue().find((x) => x.userId === userId && x.date === op.date && isShift(x.type));
     if (isShift(op.type)) op = { ...op, expected: old?.expected ?? shiftVersions(userId)[op.date] ?? null };
     const q = loadQueue().filter((x) => !(x.userId === userId && x.date === op.date && (x.type === op.type || isShift(x.type) && isShift(op.type))));
@@ -1629,25 +1740,65 @@
     saveQueue(q);
     if (!navigator.onLine) showToast("\u041E\u0444\u043B\u0430\u0439\u043D: \u0441\u043E\u0445\u0440\u0430\u043D\u044E \u0432 \u043E\u0431\u043B\u0430\u043A\u043E \u043F\u0440\u0438 \u043F\u043E\u0434\u043A\u043B\u044E\u0447\u0435\u043D\u0438\u0438");
   }
-  async function saveExtraSnapshot(userId, extra) {
-    const keys = ["transactions", "categories", "accounts", "telegramFinanceUpdates"];
+  var conflict = { error: { code: "EDIT_CONFLICT" } };
+  function showMetadataConflict(op) {
+    const notice = $("cloudNotice");
+    const paths = op.changes?.map((c) => c.path.join(".")).join(", ") || op.keys?.join(", ") || "\u0441\u0442\u0430\u0440\u0430\u044F \u043E\u0447\u0435\u0440\u0435\u0434\u044C";
+    showCloudNotice(`\u0414\u0430\u043D\u043D\u044B\u0435 \u0438\u0437\u043C\u0435\u043D\u0438\u043B\u0438\u0441\u044C \u0432 \u0434\u0440\u0443\u0433\u043E\u0439 \u0432\u043A\u043B\u0430\u0434\u043A\u0435 (${paths}). \u0421\u0435\u0440\u0432\u0435\u0440\u043D\u0430\u044F \u0432\u0435\u0440\u0441\u0438\u044F \u0441\u043E\u0445\u0440\u0430\u043D\u0435\u043D\u0430. \u0421\u043E\u0445\u0440\u0430\u043D\u0438\u0442\u0435 \u043B\u043E\u043A\u0430\u043B\u044C\u043D\u0443\u044E \u043A\u043E\u043F\u0438\u044E \u043F\u0435\u0440\u0435\u0434 \u043E\u0442\u043A\u0430\u0437\u043E\u043C \u043E\u0442 \u043F\u0440\u0430\u0432\u043A\u0438.`);
+    notice.querySelector(".metadata-conflict")?.remove();
+    const button = document.createElement("button");
+    button.className = "metadata-conflict";
+    button.textContent = "\u041E\u0442\u043A\u0430\u0437\u0430\u0442\u044C\u0441\u044F \u043E\u0442 \u044D\u0442\u043E\u0439 \u043F\u0440\u0430\u0432\u043A\u0438 \u0438 \u0437\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044C \u0438\u0437 \u043E\u0431\u043B\u0430\u043A\u0430";
+    button.onclick = async () => {
+      if (currentUser?.id !== op.userId || localStorage.getItem("myPayDataOwner") !== op.userId) return;
+      if (op.separate) localStorage.removeItem(patchPrefix + op.id);
+      else saveQueue(loadQueue().filter((x) => x.id !== op.id));
+      hideCloudNotice();
+      await cloudLoad();
+    };
+    notice.append(button);
+  }
+  async function saveExtraChanges(userId, op) {
     for (let attempt = 0; attempt < 3; attempt++) {
       const latest = await db.from(CLOUD_EXTRA_TABLE).select("payload,updated_at").eq("user_id", userId).maybeSingle();
       if (latest.error) return latest;
-      const payload = { ...extra };
-      const remoteSlips = latest.data?.payload?.slips;
-      if (remoteSlips) payload.slips = { ...remoteSlips, ...extra.slips };
-      for (const key of keys) if (Object.hasOwn(latest.data?.payload || {}, key)) payload[key] = latest.data.payload[key];
+      const remote = latest.data?.payload ?? {};
+      const changes = op.changes ?? metadataChanges(normalizeExtra({}), normalizeExtra(op.extra));
+      if (!op.changes && latest.data && changes.some(({ path, to }) => {
+        const current = path.reduce((v, k) => v?.[k], remote);
+        return current !== void 0 && JSON.stringify(current) !== JSON.stringify(to);
+      })) return conflict;
+      const merged = mergeMetadata(remote, changes);
+      if (!merged) return conflict;
+      if (!merged.changed) return { error: null };
+      if (latest.data && !latest.data.updated_at) return conflict;
+      const { payload } = merged;
       const updated_at = new Date(Math.max(Date.now(), (Date.parse(latest.data?.updated_at || "") || 0) + 1)).toISOString();
+      delete payload._myPaySlipWrite;
+      const editsSlips = changes.some((change) => change.path[0] === "slips");
+      if (editsSlips) payload._myPaySlipWrite = updated_at;
       const result = latest.data ? await db.from(CLOUD_EXTRA_TABLE).update({ payload, updated_at }).eq("user_id", userId).eq("updated_at", latest.data.updated_at).select("*") : await db.from(CLOUD_EXTRA_TABLE).insert({ user_id: userId, payload, updated_at }).select("*");
       if (result.error?.code === "23505" || !result.error && !result.data?.length) continue;
-      if (!result.error && currentUser?.id === userId) {
-        for (const key of keys) if (Object.hasOwn(payload, key)) state.extra[key] = structuredCloneSafe(payload[key]);
-        save();
+      if (editsSlips && !result.error) {
+        const confirmed = mergeMetadata(result.data[0].payload, changes);
+        if (!confirmed || confirmed.changed) return conflict;
       }
       return result;
     }
     return { error: { message: "\u0414\u0430\u043D\u043D\u044B\u0435 \u043C\u0435\u043D\u044F\u044E\u0442\u0441\u044F \u043D\u0430 \u0434\u0440\u0443\u0433\u043E\u043C \u0443\u0441\u0442\u0440\u043E\u0439\u0441\u0442\u0432\u0435. \u041F\u043E\u0432\u0442\u043E\u0440\u0438\u043C \u0441\u0438\u043D\u0445\u0440\u043E\u043D\u0438\u0437\u0430\u0446\u0438\u044E \u043F\u043E\u0437\u0436\u0435." } };
+  }
+  async function saveRateChanges(userId, op) {
+    const keys2 = op.keys ?? Object.keys(op.settings).filter((k) => k !== "user_id" && (!op.before || op.settings[k] !== op.before[k]));
+    const values = Object.fromEntries(keys2.map((k) => [k, op.settings[k]]));
+    const latest = await db.from("settings").select("*").eq("user_id", userId).maybeSingle();
+    if (latest.error) return latest;
+    if (!latest.data) return db.from("settings").insert({ ...op.settings, user_id: userId });
+    if (keys2.every((k) => latest.data[k] === values[k])) return { error: null };
+    if (!op.before) return conflict;
+    let query = db.from("settings").update(values).eq("user_id", userId);
+    for (const k of keys2) query = query.eq(k, op.before[k]);
+    const result = await query.select("*");
+    return result.error || result.data?.length ? result : conflict;
   }
   var queueFlushInFlight = null;
   async function flushCloudQueue() {
@@ -1655,11 +1806,12 @@
     if (!db || !navigator.onLine || !currentUser) return false;
     const userId = currentUser.id;
     const owner = localStorage.getItem("myPayDataOwner");
+    if (owner !== userId) return false;
     saveQueue(loadQueue().map((op) => op.userId !== void 0 ? op : {
       ...op,
       userId: owner || userId,
       id: uid("op"),
-      ...op.type === "saveExtra" ? { extra: structuredCloneSafe(state.extra) } : {}
+      ...op.type === "saveExtra" && !op.extra ? { extra: structuredCloneSafe(state.extra) } : {}
     }));
     queueFlushInFlight = (async () => {
       while (currentUser?.id === userId && navigator.onLine) {
@@ -1694,11 +1846,19 @@
               saveQueue(loadQueue().map((x) => x.userId === userId && x.date === op.date && x.id !== op.id && (x.expected ?? null) === expected ? { ...x, expected: nextVersion } : x));
             }
           } else if (op.type === "saveExtra") {
-            result = await saveExtraSnapshot(userId, op.extra);
+            result = await saveExtraChanges(userId, op);
           } else if (op.type === "saveSettings") {
-            result = await db.from("settings").upsert({ ...op.settings, user_id: userId }, { onConflict: "user_id" });
+            result = await saveRateChanges(userId, op);
           } else throw new Error("\u041D\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043D\u0430\u044F \u043E\u043F\u0435\u0440\u0430\u0446\u0438\u044F \u043E\u0447\u0435\u0440\u0435\u0434\u0438");
+          if (result.error?.code === "EDIT_CONFLICT") {
+            if (currentUser?.id === userId) showMetadataConflict(op);
+            return false;
+          }
           if (result.error) throw result.error;
+          if (op.separate) {
+            localStorage.removeItem(patchPrefix + op.id);
+            continue;
+          }
           saveQueue(loadQueue().filter((x) => x.id !== op.id));
         } catch (e) {
           console.warn("Cloud queue:", e);
@@ -1842,6 +2002,7 @@
     openModal("settingsModal");
   }
   async function saveSettings() {
+    const before = settingsPayload();
     state.settings = normalizeSettings({
       basePay: $("settingBase").value,
       holidayPay: $("settingHoliday").value,
@@ -1859,7 +2020,7 @@
     closeModal("settingsModal");
     const [extraOk, settingsOk] = accountId() ? await Promise.all([
       extraChanged ? cloudSaveExtra() : true,
-      cloudSaveSettings()
+      cloudSaveSettings(before)
     ]) : [true, true];
     showToast(extraOk && settingsOk ? "\u041D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438 \u043E\u0431\u043D\u043E\u0432\u043B\u0435\u043D\u044B \u2713" : "\u041D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438 \u0441\u043E\u0445\u0440\u0430\u043D\u0435\u043D\u044B \u043D\u0430 \u0443\u0441\u0442\u0440\u043E\u0439\u0441\u0442\u0432\u0435, \u043D\u043E \u043D\u0435 \u0432 \u043E\u0431\u043B\u0430\u043A\u043E");
   }
@@ -1904,8 +2065,13 @@
     if (Object.values(parsed.shifts).some((s) => s.total === void 0)) {
       throw new Error("Missing historical shift amounts");
     }
+    const before = settingsPayload();
     state.settings = parsed.settings;
-    if (parsed.extra) state.extra = parsed.extra;
+    if (parsed.extra) state.extra = {
+      ...parsed.extra,
+      slips: { ...state.extra.slips, ...parsed.extra.slips },
+      shiftMeta: { ...state.extra.shiftMeta, ...parsed.extra.shiftMeta }
+    };
     for (const [date, shift] of Object.entries(parsed.shifts)) {
       const meta = state.extra.shiftMeta[date] || {};
       const value = {
@@ -1925,7 +2091,7 @@
     syncHomeInputsFromCloud();
     renderAll();
     if (!accountId()) return true;
-    queueCloudOp({ type: "saveSettings", settings: settingsPayload() });
+    queueCloudOp({ type: "saveSettings", settings: settingsPayload(), before });
     queueCloudOp({ type: "saveExtra", extra: state.extra });
     for (const [date, shift] of Object.entries(parsed.shifts)) queueCloudOp({ type: "saveShift", date, shift });
     return flushCloudQueue();

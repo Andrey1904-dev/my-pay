@@ -1,3 +1,4 @@
+import { metadataChanges, mergeMetadata } from "./metadata.js";
 import { renderGreeting } from './greeting.js';
 // Авторизация, синхронизация и постоянная очередь операций.
 import { $, isDateKey, num, todayKey, uid } from './utils.js';
@@ -113,7 +114,11 @@ export async function loadAuthProviders() {
   } catch { /* Email and local mode remain available when discovery fails. */ }
 }
 
+let extraBaseline;
+function rememberExtra() { extraBaseline = structuredCloneSafe(state.extra); }
+
 export async function initCloudAuth() {
+  rememberExtra();
   if (db) loadAuthProviders();
   if (!db) { greetingPending = false; renderGreeting(); showAuth(false); showCloudNotice(); updateProfileUI(); return; }
   try {
@@ -166,7 +171,7 @@ export async function deleteOwnAccount() {
   try { await db.auth.signOut(); } catch { /* сессия уже недействительна */ }
   currentUser = null; currentProfile = null; state.homeDirty = false;
   state.shifts = {}; state.settings = normalizeSettings({ ...DEFAULTS, scheduleStart: todayKey() }); state.extra = normalizeExtra({});
-  localStorage.removeItem("myPayCloudQueue"); localStorage.removeItem("myPayDataOwner"); save(); renderAll(); showAuth(true); backAuth(); showToast("Аккаунт удалён. Спасибо, что был с нами.", 4200);
+  localStorage.removeItem("myPayCloudQueue"); localStorage.removeItem("myPayDataOwner"); save(true); renderAll(); showAuth(true); backAuth(); showToast("Аккаунт удалён. Спасибо, что был с нами.", 4200);
 }
 
 export async function logout() {
@@ -181,7 +186,7 @@ export async function logout() {
   const keepTheme = state.extra.theme || "system";
   state.shifts = {}; state.settings = normalizeSettings({ ...DEFAULTS, scheduleStart: todayKey() }); state.extra = normalizeExtra({ theme: keepTheme });
   localStorage.removeItem("myPayCloudQueue"); localStorage.removeItem("myPayDataOwner");
-  save(); renderAll(); showAuth(true); backAuth(); showToast("Ты вышел из аккаунта");
+  save(true); renderAll(); showAuth(true); backAuth(); showToast("Ты вышел из аккаунта");
 }
 
 export function showCloudNotice(text) {
@@ -190,7 +195,10 @@ export function showCloudNotice(text) {
   n.querySelector("span").textContent = text || "Облако недоступно — приложение работает в локальном режиме. Синхронизация включится, когда появится связь с Supabase.";
 }
 
-export function hideCloudNotice() { $("cloudNotice")?.classList.add("hidden"); }
+export function hideCloudNotice() {
+  $("cloudNotice")?.querySelector(".metadata-conflict")?.remove();
+  $("cloudNotice")?.classList.add("hidden");
+}
 
 export let afterLoginInFlight = null;
 
@@ -203,13 +211,18 @@ export async function afterLogin() {
       // Do not upload the previous account's cached data or pending operations.
       state.settings = normalizeSettings(DEFAULTS); state.shifts = {};
       state.extra = normalizeExtra({ theme: state.extra.theme }); state.homeDirty = false;
-      saveQueue([]); save();
+      saveQueue([]);
     }
+    rememberExtra();
     localStorage.setItem("myPayDataOwner", currentUser.id);
+    save(true);
     const synced = await cloudLoad();
     if (!synced) {
       if (!navigator.onLine || !db || loadQueue().some(op => op.userId === currentUser.id)) {
-        showAuth(false); showCloudNotice("Нет сети — работаем офлайн. Изменения синхронизируются автоматически, когда связь появится."); renderAll();
+        showAuth(false);
+        if (!$("cloudNotice").querySelector(".metadata-conflict"))
+          showCloudNotice("Нет сети — работаем офлайн. Изменения синхронизируются автоматически, когда связь появится.");
+        renderAll();
         showToast("Изменения сохранены на устройстве и ждут синхронизации"); startCloudRefresh(); return true;
       }
       showAuth(true); setStatus("Не удалось синхронизировать данные. Проверь интернет и попробуй войти снова."); return false;
@@ -247,7 +260,7 @@ export async function cloudLoad() {
       // Replay durable snapshots before fetching. A failed write must never be
       // overwritten by a stale server response, including after a page reload.
       await flushCloudQueue();
-      if (currentUser?.id !== userId || loadQueue().some(op => op.userId === userId)) return false;
+      if (currentUser?.id !== userId || localStorage.getItem("myPayDataOwner") !== userId || loadQueue().some(op => op.userId === userId)) return false;
       const revision = localRevision;
       const [settingsResult, shiftsResult, profileResult, extraResult] = await Promise.all([
         db.from("settings").select("*").eq("user_id", userId).maybeSingle(),
@@ -255,7 +268,7 @@ export async function cloudLoad() {
         db.from("profiles").select("id,name").eq("id", userId).maybeSingle(),
         db.from(CLOUD_EXTRA_TABLE).select("payload").eq("user_id", userId).maybeSingle()
       ]);
-      if (currentUser?.id !== userId || loadQueue().some(op => op.userId === userId)) return false;
+      if (currentUser?.id !== userId || localStorage.getItem("myPayDataOwner") !== userId || loadQueue().some(op => op.userId === userId)) return false;
       if (revision !== localRevision) return false;
       for (const result of [settingsResult, shiftsResult, profileResult, extraResult]) {
         if (result.error) throw result.error;
@@ -273,7 +286,8 @@ export async function cloudLoad() {
       state.shifts = Object.fromEntries((shiftsResult.data || []).filter(x => isDateKey(x.work_date)).map(x => [x.work_date,
         correctLegacyShift({ rate: x.piece_rate, cases: num(x.cases), holiday: !!x.is_holiday, base: num(x.base_pay), piece: num(x.piece_pay), total: num(x.total_pay) })]));
       state.extra = normalizeExtra(extraResult.data?.payload || { theme: state.extra.theme });
-      save(); applyTheme(); syncHomeInputsFromCloud(); hideCloudNotice(); renderAll();
+      rememberExtra();
+      save(true); applyTheme(); syncHomeInputsFromCloud(); hideCloudNotice(); renderAll();
       if (!sd) await cloudSaveSettings();
       if (!currentProfile?.name) {
         const meta = currentUser.user_metadata || {};
@@ -299,9 +313,12 @@ export async function ensureCloudDefaults() {
 
 export function accountId() { return currentUser?.id || localStorage.getItem("myPayDataOwner"); }
 
-export async function cloudSaveSettings() {
+export async function cloudSaveSettings(before) {
   if (!accountId()) return false;
-  queueCloudOp({ type: "saveSettings", settings: settingsPayload() });
+  const settings = settingsPayload();
+  const keys = Object.keys(settings).filter(k => k !== "user_id" && settings[k] !== before?.[k]);
+  if (!keys.length) return true;
+  queueCloudOp({ type: "saveSettings", settings, before, keys });
   return flushCloudQueue();
 }
 
@@ -337,9 +354,26 @@ export async function cloudSaveExtra() {
   return flushCloudQueue();
 }
 
-export function loadQueue() { try { const q = JSON.parse(localStorage.getItem("myPayCloudQueue") || "[]"); return Array.isArray(q) ? q.filter(x => x && typeof x === "object") : []; } catch { return []; } }
+// Separate durable keys prevent two tabs doing read/modify/write on one
+// queue array from dropping each other's pending metadata or settings.
+const patchPrefix = "myPayPatch:";
+export function loadQueue() {
+  const ops = [];
+  try {
+    const old = JSON.parse(localStorage.getItem("myPayCloudQueue") || "[]");
+    if (Array.isArray(old)) ops.push(...old.filter(x => x && typeof x === "object"));
+  } catch { /* still recover independently stored edits */ }
+  for (const key of Object.keys(localStorage)) {
+    if (!key.startsWith(patchPrefix)) continue;
+    try {
+      const item = JSON.parse(localStorage.getItem(key));
+      if (item?.userId === accountId() && key === patchPrefix + item.id) ops.push(item);
+    } catch { /* retain unreadable items for recovery */ }
+  }
+  return ops.sort((a,b) => a.queuedAt - b.queuedAt);
+}
 
-export function saveQueue(q) { localStorage.setItem("myPayCloudQueue", JSON.stringify(q)); }
+export function saveQueue(q) { localStorage.setItem("myPayCloudQueue", JSON.stringify(q.filter(op => !op.separate))); }
 
 function shiftVersions(userId) {
   try { return JSON.parse(localStorage.getItem(`myPayShiftVersions:${userId}`) || "{}"); } catch { return {}; }
@@ -379,6 +413,18 @@ export function queueCloudOp(op) {
   localRevision++;
   const isShift = type => type === "saveShift" || type === "deleteShift";
   const userId = currentUser?.id || localStorage.getItem("myPayDataOwner") || null;
+  if (userId && ["saveExtra","saveSettings"].includes(op.type)) {
+    const id = crypto.randomUUID();
+    const queuedAt = Math.max(Date.now(), ...loadQueue().map(x => (x.queuedAt || 0) + 1));
+    if (op.type === "saveExtra") {
+      const changes = metadataChanges(extraBaseline || normalizeExtra({}), op.extra);
+      if (!changes.length) return;
+      op = { type: op.type, changes };
+    }
+    localStorage.setItem(patchPrefix + id, JSON.stringify({ ...op, id, userId, queuedAt, separate: true }));
+    if (op.type === "saveExtra") rememberExtra();
+    return;
+  }
   const old = loadQueue().find(x => x.userId === userId && x.date === op.date && isShift(x.type));
   if (isShift(op.type)) op = { ...op, expected: old?.expected ?? shiftVersions(userId)[op.date] ?? null };
   const q = loadQueue().filter(x => !(x.userId === userId && x.date === op.date && (x.type === op.type || (isShift(x.type) && isShift(op.type)))));
@@ -386,30 +432,74 @@ export function queueCloudOp(op) {
   if (!navigator.onLine) showToast("Офлайн: сохраню в облако при подключении");
 }
 
-// Finance is edited by explicit Telegram commands; this PWA edits other metadata.
-// Merge the newest ledger before a conditional write so a stale offline snapshot
-// cannot erase a newly recorded expense or its replay-protection marker.
-async function saveExtraSnapshot(userId, extra) {
-  const keys = ["transactions", "categories", "accounts", "telegramFinanceUpdates"];
+const conflict = { error: { code: "EDIT_CONFLICT" } };
+
+function showMetadataConflict(op) {
+  const notice = $("cloudNotice");
+  const paths = op.changes?.map(c => c.path.join(".")).join(", ") || op.keys?.join(", ") || "старая очередь";
+  showCloudNotice(`Данные изменились в другой вкладке (${paths}). Серверная версия сохранена. Сохраните локальную копию перед отказом от правки.`);
+  notice.querySelector(".metadata-conflict")?.remove();
+  const button = document.createElement("button");
+  button.className = "metadata-conflict";
+  button.textContent = "Отказаться от этой правки и загрузить из облака";
+  button.onclick = async () => {
+    if (currentUser?.id !== op.userId || localStorage.getItem("myPayDataOwner") !== op.userId) return;
+    if (op.separate) localStorage.removeItem(patchPrefix + op.id);
+    else saveQueue(loadQueue().filter(x => x.id !== op.id));
+    hideCloudNotice();
+    await cloudLoad();
+  };
+  notice.append(button);
+}
+
+async function saveExtraChanges(userId, op) {
   for (let attempt = 0; attempt < 3; attempt++) {
     const latest = await db.from(CLOUD_EXTRA_TABLE).select("payload,updated_at").eq("user_id", userId).maybeSingle();
     if (latest.error) return latest;
-    const payload = { ...extra };
-    const remoteSlips = latest.data?.payload?.slips;
-    if (remoteSlips) payload.slips = { ...remoteSlips, ...extra.slips };
-    for (const key of keys) if (Object.hasOwn(latest.data?.payload || {}, key)) payload[key] = latest.data.payload[key];
+    const remote = latest.data?.payload ?? {};
+    // Old offline snapshots have no baseline. Never overwrite an existing
+    // value based on guesses about which old fields were edited.
+    const changes = op.changes ?? metadataChanges(normalizeExtra({}), normalizeExtra(op.extra));
+    if (!op.changes && latest.data && changes.some(({path,to}) => {
+      const current = path.reduce((v,k) => v?.[k],remote);
+      return current !== undefined && JSON.stringify(current) !== JSON.stringify(to);
+    })) return conflict;
+    const merged = mergeMetadata(remote, changes);
+    if (!merged) return conflict;
+    if (!merged.changed) return { error: null };
+    if (latest.data && !latest.data.updated_at) return conflict;
+    const { payload } = merged;
     const updated_at = new Date(Math.max(Date.now(), (Date.parse(latest.data?.updated_at || "") || 0) + 1)).toISOString();
+    // A one-write compatibility marker, stripped by the mixed-client guard.
+    // It is not an authorization mechanism. RLS and the version predicate apply.
+    delete payload._myPaySlipWrite;
+    const editsSlips = changes.some(change => change.path[0] === "slips");
+    if (editsSlips) payload._myPaySlipWrite = updated_at;
     const result = latest.data
       ? await db.from(CLOUD_EXTRA_TABLE).update({ payload, updated_at }).eq("user_id", userId).eq("updated_at", latest.data.updated_at).select("*")
       : await db.from(CLOUD_EXTRA_TABLE).insert({ user_id: userId, payload, updated_at }).select("*");
     if (result.error?.code === "23505" || (!result.error && !result.data?.length)) continue;
-    if (!result.error && currentUser?.id === userId) {
-      for (const key of keys) if (Object.hasOwn(payload, key)) state.extra[key] = structuredCloneSafe(payload[key]);
-      save();
+    if (editsSlips && !result.error) {
+      const confirmed = mergeMetadata(result.data[0].payload, changes);
+      if (!confirmed || confirmed.changed) return conflict;
     }
     return result;
   }
   return { error: { message: "Данные меняются на другом устройстве. Повторим синхронизацию позже." } };
+}
+
+async function saveRateChanges(userId, op) {
+  const keys = op.keys ?? Object.keys(op.settings).filter(k => k !== "user_id" && (!op.before || op.settings[k] !== op.before[k]));
+  const values = Object.fromEntries(keys.map(k => [k, op.settings[k]]));
+  const latest = await db.from("settings").select("*").eq("user_id",userId).maybeSingle();
+  if (latest.error) return latest;
+  if (!latest.data) return db.from("settings").insert({ ...op.settings, user_id: userId });
+  if (keys.every(k => latest.data[k] === values[k])) return { error: null };
+  if (!op.before) return conflict;
+  let query = db.from("settings").update(values).eq("user_id",userId);
+  for (const k of keys) query = query.eq(k,op.before[k]);
+  const result = await query.select("*");
+  return result.error || result.data?.length ? result : conflict;
 }
 
 export let queueFlushInFlight = null;
@@ -420,9 +510,10 @@ export async function flushCloudQueue() {
   const userId = currentUser.id;
   // Migrate pre-audit queues once, binding them to their stored account owner.
   const owner = localStorage.getItem("myPayDataOwner");
+  if (owner !== userId) return false;
   saveQueue(loadQueue().map(op => op.userId !== undefined ? op : {
     ...op, userId: owner || userId, id: uid("op"),
-    ...(op.type === "saveExtra" ? { extra: structuredCloneSafe(state.extra) } : {})
+    ...(op.type === "saveExtra" && !op.extra ? { extra: structuredCloneSafe(state.extra) } : {})
   }));
   queueFlushInFlight = (async () => {
     while (currentUser?.id === userId && navigator.onLine) {
@@ -454,11 +545,19 @@ export async function flushCloudQueue() {
             saveQueue(loadQueue().map(x => x.userId === userId && x.date === op.date && x.id !== op.id && (x.expected ?? null) === expected ? { ...x, expected: nextVersion } : x));
           }
         } else if (op.type === "saveExtra") {
-          result = await saveExtraSnapshot(userId, op.extra);
+          result = await saveExtraChanges(userId, op);
         } else if (op.type === "saveSettings") {
-          result = await db.from("settings").upsert({ ...op.settings, user_id: userId }, { onConflict: "user_id" });
+          result = await saveRateChanges(userId, op);
         } else throw new Error("Неизвестная операция очереди");
+        if (result.error?.code === "EDIT_CONFLICT") {
+          if (currentUser?.id === userId) showMetadataConflict(op);
+          return false;
+        }
         if (result.error) throw result.error;
+        if (op.separate) {
+          localStorage.removeItem(patchPrefix + op.id);
+          continue;
+        }
         // A newer edit may have replaced this operation while its request ran.
         saveQueue(loadQueue().filter(x => x.id !== op.id));
       } catch (e) {

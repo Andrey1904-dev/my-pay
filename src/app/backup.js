@@ -39,8 +39,12 @@ export async function restoreBackup(parsed) {
   if (Object.values(parsed.shifts).some(s => s.total === undefined)) {
     throw new Error("Missing historical shift amounts");
   }
+  const before = settingsPayload();
   state.settings = parsed.settings;
-  if (parsed.extra) state.extra = parsed.extra;
+  if (parsed.extra) state.extra = { ...parsed.extra,
+    slips: { ...state.extra.slips, ...parsed.extra.slips },
+    shiftMeta: { ...state.extra.shiftMeta, ...parsed.extra.shiftMeta }
+  };
   for (const [date, shift] of Object.entries(parsed.shifts)) {
     const meta = state.extra.shiftMeta[date] || {};
     const value = {
@@ -53,7 +57,7 @@ export async function restoreBackup(parsed) {
   if (!accountId()) return true;
   // Persist the complete import before the first network request. A failed
   // settings upload must not strand the imported shifts outside the queue.
-  queueCloudOp({ type: "saveSettings", settings: settingsPayload() });
+  queueCloudOp({ type: "saveSettings", settings: settingsPayload(), before });
   queueCloudOp({ type: "saveExtra", extra: state.extra });
   for (const [date, shift] of Object.entries(parsed.shifts)) queueCloudOp({ type: "saveShift", date, shift });
   return flushCloudQueue();
