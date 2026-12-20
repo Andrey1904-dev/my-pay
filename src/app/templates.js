@@ -38,7 +38,7 @@ export function renderModalTemplates() {
 
 export function applyTemplateToModal(id) {
   const t = state.extra.templates.find(x => x.id === id); if (!t) return;
-  $("modalCases").value = t.cases || 0; $("modalHours").value = t.hours || 11; $("modalBonus").value = t.bonus || 0; $("modalHoliday").checked = !!t.holiday; updateModal();
+  $("modalCases").value = t.cases || 0; $("modalHours").value = t.hours || 11; if (!$("modalHoliday").disabled) { $("modalBonus").value = t.bonus || 0; $("modalHoliday").checked = !!t.holiday; } updateModal();
 }
 
 export function useTemplateToday(id) { const k = todayKey(); state.selectedDate = k; openShiftModal(k); applyTemplateToModal(id); }

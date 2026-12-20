@@ -39,9 +39,9 @@ describe("загрузка и модель", () => {
   test("приложение стартует без ошибок и публикует API", () => {
     const app = open();
     assert.deepEqual(app.errors, []);
-    assert.equal(app.MyPay.version, "1.14");
-    assert.equal(app.text("appVersion"), "V1.14");
-    assert.equal(app.text("brandVersion"), "V1.14", "версия в шапке рядом с названием");
+    assert.equal(app.MyPay.version, "1.15");
+    assert.equal(app.text("appVersion"), "V1.15");
+    assert.equal(app.text("brandVersion"), "V1.15", "версия в шапке рядом с названием");
     assert.match(app.text("brandVersion").trim(), /^V\d+(\.\d+)+$/);
     assert.equal(app.MyPay.cloudAvailable, false, "без SDK — локальный режим");
     assert.match(app.text("cloudNotice"), /локальном режиме/);
@@ -56,11 +56,11 @@ describe("загрузка и модель", () => {
     assert.match(read("index.html"), new RegExp(`script\\.js\\?v=${v.replace(".", "\\.")}"`));
     assert.match(read("sw.js"), new RegExp(`style\\.css\\?v=${v.replace(".", "\\.")}"`));
     assert.match(read("index.html"), new RegExp(`id="brandVersion">V${v.replace(".", "\\.")}<`));
-    assert.equal(v, "1.14");
-    assert.equal(JSON.parse(read("package.json")).version, "1.1.4");
+    assert.equal(v, "1.15");
+    assert.equal(JSON.parse(read("package.json")).version, "1.1.5");
     const lock = JSON.parse(read("package-lock.json"));
-    assert.equal(lock.version, "1.1.4");
-    assert.equal(lock.packages[""].version, "1.1.4");
+    assert.equal(lock.version, "1.1.5");
+    assert.equal(lock.packages[""].version, "1.1.5");
 
   });
 
@@ -81,7 +81,7 @@ describe("загрузка и модель", () => {
     assert.equal(Math.round(s.total * 100) / 100, 4815);
   });
 
-  test("normalizeSettings чинит мусор и мигрирует старый тариф 2150/7/20", () => {
+  test("normalizeSettings чинит мусор и сохраняет старый тариф 2150/7/20", () => {
     const { MyPay } = open();
     const bad = MyPay.normalizeSettings({ basePay: "x", casePrice: -3, percent: 250, scheduleStart: "вчера", goal: null });
     assert.equal(bad.basePay, 2415);
@@ -89,32 +89,32 @@ describe("загрузка и модель", () => {
     assert.equal(bad.percent, 100, "процент ограничен 100");
     assert.equal(bad.scheduleStart, TODAY);
     const legacy = MyPay.normalizeSettings({ basePay: 2150, casePrice: 7, percent: 20 });
-    assert.equal(legacy.basePay, 2415);
+    assert.equal(legacy.basePay, 2150);
     assert.equal(legacy.casePrice, 7);
-    assert.equal(legacy.percent, 25);
+    assert.equal(legacy.percent, 20);
     const prev = MyPay.normalizeSettings({ basePay: 2627.84, casePrice: 1.69, percent: 100 });
-    assert.equal(prev.basePay, 2415, "прежние дефолты 2627.84/1.69/100 тоже мигрируют");
-    assert.equal(prev.percent, 25);
+    assert.equal(prev.basePay, 2627.84);
+    assert.equal(prev.percent, 100);
     const custom = MyPay.normalizeSettings({ basePay: 2150, casePrice: 7, percent: 30 });
     assert.equal(custom.basePay, 2150, "неполное совпадение — не легаси, оставляем");
   });
 
-  test("исправление старых настроек и смен сохраняет премии и не меняет свои тарифы", () => {
+  test("чтение старых настроек и смен сохраняет премии и не меняет свои тарифы", () => {
     const app = open({ settings: { basePay: 2415, holidayPay: 4050, casePrice: 8.05, percent: 25 }, shifts: {
       "2026-09-01": { cases: 1000, holiday: false, base: 2415, piece: 2012.5, total: 4727.5 },
       "2026-09-15": { cases: 1000, holiday: true, base: 4050, piece: 2012.5, total: 6362.5 },
     }});
     const { state, correctLegacyShift } = app.MyPay;
-    assert.equal(state.settings.casePrice, 7);
-    assert.equal(state.settings.holidayPay, 4600);
-    assert.equal(state.shifts["2026-09-01"].total, 4465);
-    assert.equal(state.shifts["2026-09-15"].total, 6650);
+    assert.equal(state.settings.casePrice, 8.05);
+    assert.equal(state.settings.holidayPay, 4050);
+    assert.equal(state.shifts["2026-09-01"].total, 4727.5);
+    assert.equal(state.shifts["2026-09-15"].total, 6362.5);
     for (const s of Object.values(state.shifts)) assert.deepEqual(plain(correctLegacyShift(s)), plain(s));
     const custom = { cases: 1000, holiday: true, base: 5000, piece: 2000, total: 7300 };
     assert.deepEqual(plain(correctLegacyShift(custom)), custom);
     assert.equal(app.MyPay.normalizeSettings({ basePay: 2415, casePrice: 8.05, percent: 25, holidayPay: 5000 }).holidayPay, 5000);
     const saved = JSON.parse(app.window.localStorage.getItem("myPayShifts"));
-    assert.equal(saved["2026-09-15"].total, 6650);
+    assert.equal(saved["2026-09-15"].total, 6362.5);
   });
 
   test("праздничная ставка читается из настроек, а не захардкожена", () => {
@@ -195,7 +195,7 @@ describe("главный экран", () => {
     const app = open({ shifts: { [TODAY]: { cases: 777, holiday: true, base: 4050, piece: 1563.71, total: 5613.71 } } });
     assert.equal(app.$("casesInput").value, "777");
     assert.equal(app.$("holidayInput").checked, true);
-    assert.match(app.text("shiftTotal"), /5 959,75/);
+    assert.match(app.text("shiftTotal"), /5 613,71/);
   });
 
   test("статистика месяца: заработано и смены", () => {
@@ -216,7 +216,7 @@ describe("главный экран", () => {
     const f = app2.MyPay.monthForecast();
     const sum = Object.values(shifts).reduce((a, s) => a + s.total, 0);
     if (!Object.keys(shifts).length) return assert.equal(f, null);
-    assert.ok(f >= Math.round(sum), "прогноз не меньше уже заработанного");
+    assert.ok(f >= Math.round(sum * 100) / 100, "прогноз не меньше уже заработанного");
     // остаток = рабочие дни с сегодняшнего по конец месяца без сохранённой смены
     const now = new Date();
     const days = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
@@ -225,7 +225,7 @@ describe("главный экран", () => {
       const x = new Date(now.getFullYear(), now.getMonth(), n);
       if (app2.MyPay.isWork(x) && !shifts[key(x)]) remaining++;
     }
-    assert.equal(f, Math.round(sum + 4317.84 * remaining));
+    assert.equal(f, Math.round((sum + 4317.84 * remaining) * 100) / 100);
   });
 });
 
@@ -351,10 +351,10 @@ describe("выплаты", () => {
     const app = open({ extra: { payday: { advanceDay: 25, salaryDay: 10 } } });
     const info = app.MyPay.paydayInfo(new Date(2026, 8, 20));
     assert.equal(info.type, "advance");
-    assert.equal(info.days, 3);
+    assert.equal(info.days, 5);
     const info2 = app.MyPay.paydayInfo(new Date(2026, 8, 26));
     assert.equal(info2.type, "salary");
-    assert.equal(info2.date.getDate(), 8);
+    assert.equal(info2.date.getDate(), 10);
     assert.equal(info2.date.getMonth(), 9);
     const s = { cases: 1000, holiday: false, base: 2415, piece: 1750, total: 4165 };
     const real = open({ shifts: { "2026-09-03": s, "2026-09-20": s }, extra: { payday: { advanceDay: 23, salaryDay: 8 } } });
@@ -386,12 +386,12 @@ describe("выплаты", () => {
     assert.equal(salary.date.getMonth(), 0);
     assert.equal(salary.date.getDate(), 8);
     assert.equal(salary.days, 10);
-    // 5700 выходы второй половины + 800 обеды + 1830 районный за весь месяц + 7000 сделка + 300 премия
-    assert.equal(salary.expected, 15630);
+    // Запись 31-го остаётся в прогнозе до наступления даты.
+    assert.equal(salary.expected, 9280);
     state.extra.payday.advanceDay = 0; // скрытие отсчёта аванса не добавляет его в зарплату
-    assert.equal(paydayInfo(new Date(2026, 11, 29)).expected, 15630);
+    assert.equal(paydayInfo(new Date(2026, 11, 29)).expected, 9280);
     state.extra.payday.advanceDay = 23;
-    assert.equal(advance.expected + salary.expected, 4165 * 2 + 6350 * 2 + 300);
+    assert.equal(advance.expected + salary.expected, 4165 * 2 + 6350 + 300);
     assert.equal(paydayInfo(new Date(2027, 0, 8)).days, 0);
     assert.equal(paydayInfo(new Date(2027, 0, 9)).expected, 1900);
     assert.equal(paydayInfo(new Date(2026, 8, 29)).expected, 0);
@@ -528,4 +528,16 @@ test('удалённые разделы отсутствуют, шаблоны �
   assert.equal(app.$('financeScreen'), null);
   assert.equal(app.$('settingGoal'), null);
   assert.ok(app.$('moreScreen').contains(app.$('templatesList')));
+});
+
+test("Открытая страница меняет расчётный месяц в полночь Екатеринбурга", () => {
+  const app = open({now:"2026-09-30T18:59:59Z",shifts:{
+    "2026-09-30":{cases:100,base:2415,holiday:false,piece:175,total:2590,rate:1.75},
+    "2026-10-01":{cases:101,base:2415,holiday:false,piece:176.75,total:2591.75,rate:1.75}
+  }});
+  assert.equal(app.text("monthTotal"),"2 590 ₽");
+  app.window.__testNow = "2026-09-30T19:00:00Z";
+  app.document.dispatchEvent(new app.window.Event("visibilitychange"));
+  assert.equal(app.text("monthTotal"),"2 591,75 ₽");
+  assert.equal(app.$("casesInput").value,"101");
 });

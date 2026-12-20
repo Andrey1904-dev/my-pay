@@ -3,7 +3,7 @@ import { APP_VERSION } from './config.js';
 import { normalizeExtra, normalizeSettings, save, state } from './state.js';
 import { isDateKey, num, todayKey } from './utils.js';
 import { showToast } from './dialogs.js';
-import { makeShift } from './pay.js';
+import { bonusFor } from './pay.js';
 import { applyTheme } from './theme.js';
 import { renderAll, syncHomeInputsFromCloud } from './dashboard.js';
 import { queueCloudOp, settingsPayload, flushCloudQueue, accountId } from './cloud.js';
@@ -26,7 +26,7 @@ export function parseBackup(text) {
     if (!isDateKey(date) || !raw || typeof raw !== "object") continue;
     const shift = { cases: Math.max(0, Math.floor(num(raw.cases))), holiday: !!raw.holiday, bonus: Math.max(0, num(raw.bonus)) };
     if ([raw.base, raw.piece, raw.total].every(v => typeof v === "number" && Number.isFinite(v) && v >= 0) && raw.total + .01 >= raw.base + raw.piece) {
-      Object.assign(shift, { base: raw.base, piece: raw.piece, total: raw.total });
+      Object.assign(shift, { ...(Number.isFinite(raw.rate) ? {rate: raw.rate} : {}), base: raw.base, piece: raw.piece, total: raw.total });
     }
     shifts[date] = shift;
   }
@@ -36,13 +36,16 @@ export function parseBackup(text) {
 // Import merges shift dates. Stored historical pay is preserved instead of
 // recalculating an old shift at the current tariff.
 export async function restoreBackup(parsed) {
+  if (Object.values(parsed.shifts).some(s => s.total === undefined)) {
+    throw new Error("Missing historical shift amounts");
+  }
   state.settings = parsed.settings;
   if (parsed.extra) state.extra = parsed.extra;
   for (const [date, shift] of Object.entries(parsed.shifts)) {
     const meta = state.extra.shiftMeta[date] || {};
-    const value = shift.total !== undefined ? {
-      cases: shift.cases, holiday: shift.holiday, base: shift.base, piece: shift.piece, total: shift.total
-    } : makeShift(shift.cases, shift.holiday, meta.bonus ?? shift.bonus ?? 0);
+    const value = {
+      rate: shift.rate, cases: shift.cases, holiday: shift.holiday, base: shift.base, piece: shift.piece, total: shift.total
+    };
     state.shifts[date] = value;
     state.extra.shiftMeta[date] = { ...meta, bonus: Math.max(0, value.total - value.base - value.piece) };
   }
@@ -52,7 +55,7 @@ export async function restoreBackup(parsed) {
   // settings upload must not strand the imported shifts outside the queue.
   queueCloudOp({ type: "saveSettings", settings: settingsPayload() });
   queueCloudOp({ type: "saveExtra", extra: state.extra });
-  for (const [date, shift] of Object.entries(state.shifts)) queueCloudOp({ type: "saveShift", date, shift });
+  for (const [date, shift] of Object.entries(parsed.shifts)) queueCloudOp({ type: "saveShift", date, shift });
   return flushCloudQueue();
 }
 
@@ -62,7 +65,7 @@ export function importData(file) {
     try {
       const synced = await restoreBackup(parseBackup(String(reader.result)));
       showToast(synced ? "Данные восстановлены ✓" : "Данные восстановлены на устройстве и ждут синхронизации");
-    } catch (err) { console.error("importData:", err); showToast("Не удалось прочитать файл резервной копии"); }
+    } catch (err) { console.error("importData:", err); showToast(err.message === "Missing historical shift amounts" ? "Импорт отменён. В копии нет сумм исторических смен" : "Не удалось прочитать файл резервной копии"); }
   };
   reader.onerror = () => showToast("Не удалось прочитать файл резервной копии");
   reader.readAsText(file);
@@ -72,7 +75,7 @@ export function buildCsv() {
   const rows = [["Дата", "Чехлы", "Праздник", "Ставка", "Сделка", "Премия", "Итого", "Часы", "Доход/час", "Комментарий"]];
   Object.entries(state.shifts).sort(([a], [b]) => a.localeCompare(b)).forEach(([k, v]) => {
     const m = state.extra.shiftMeta?.[k] || {}, h = num(m.hours);
-    rows.push([k, v.cases, v.holiday ? "Да" : "Нет", v.base, v.piece, num(m.bonus), v.total, h, h ? Math.round(num(v.total) / h * 100) / 100 : "", m.note || ""]);
+    rows.push([k, v.cases, v.holiday ? "Да" : "Нет", v.base, v.piece, bonusFor(v), v.total, h, h ? Math.round(num(v.total) / h * 100) / 100 : "", m.note || ""]);
   });
   return "\uFEFF" + rows.map(r => r.map(x => '"' + String(x ?? "").replace(/"/g, '""') + '"').join(";")).join("\n");
 }

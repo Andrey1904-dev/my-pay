@@ -667,3 +667,9 @@ body.dark .app { background-image: radial-gradient(ellipse at 12% 10%, #ffffff02
 /* Explicit resolution of a cloud/Telegram shift conflict. */
 .shift-conflict-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .shift-conflict-actions button { border: 1px solid currentColor; border-radius: 10px; padding: 8px 12px; color: inherit; background: transparent; cursor: pointer; font: inherit; }
+
+.payroll { margin-top: 12px; padding: 16px; line-height: 1.5; }
+.payroll summary { cursor: pointer; color: var(--accent-text); }
+.payroll .field { display: grid; margin: 12px 0; }
+#slipSummary { white-space: pre-line; font-variant-numeric: tabular-nums; }
+#shiftDetails, #modalDetails { display: block; line-height: 1.45; margin: 8px 0; }

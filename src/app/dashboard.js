@@ -9,7 +9,7 @@ import { renderPaydayStrip } from './payday.js';
 import { renderTemplates } from './templates.js';
 import { $, dateText, integer, money, num, pad2, plural, todayKey } from './utils.js';
 import { WORK_END_MIN, WORK_START_MIN, save, state } from './state.js';
-import { base, makeShift, monthEntries, monthSum, piece } from './pay.js';
+import { bonusFor, details, makeShift, earnedEntries, isWork, monthSum } from './pay.js';
 import { cloudSaveShift } from './cloud.js';
 import { showToast } from './dialogs.js';
 
@@ -19,8 +19,8 @@ export function homeInputs() {
   return { cases: Math.max(0, Math.floor(num($("casesInput").value))), holiday: $("holidayInput").checked };
 }
 
-export function syncHomeInputsFromCloud() {
-  if (state.homeDirty || document.activeElement === $("casesInput")) return;
+export function syncHomeInputsFromCloud(force = false) {
+  if (!force && (state.homeDirty || document.activeElement === $("casesInput"))) return;
   const today = state.shifts[todayKey()];
   $("casesInput").value = today ? String(today.cases || 0) : "";
   $("holidayInput").checked = !!today?.holiday;
@@ -30,24 +30,28 @@ export function updateHome() {
   renderGreeting();
   const { cases, holiday } = homeInputs();
   const savedShift = state.shifts[todayKey()];
-  const historical = !state.homeDirty && savedShift && savedShift.cases === cases && !!savedShift.holiday === holiday;
-  const p = historical ? num(savedShift.piece) : piece(cases), b = historical ? num(savedShift.base) : base(holiday);
-  const bonus = historical ? Math.max(0, num(savedShift.total) - b - p) : num(state.extra.shiftMeta?.[todayKey()]?.bonus);
-  $("shiftTotal").textContent = money(historical ? savedShift.total : b + p + bonus);
+  const preview = makeShift(cases, holiday, savedShift ? undefined : state.extra.shiftMeta?.[todayKey()]?.bonus, savedShift);
+  const shift = preview || savedShift;
+  const { base: b, piece: p } = shift, bonus = bonusFor(shift);
+  $("holidayInput").disabled = !!savedShift;
+  $("earningsCaption").textContent = !preview ? "Нет тарифа · сохранено" :
+    savedShift && !state.homeDirty ? "Внесено за смену" : "Предварительно · не сохранено";
+  $("shiftTotal").textContent = money(shift.total);
+  $("shiftDetails").textContent = details(shift);
   $("casesInput").style.width = Math.max(1, String(cases).length) + "ch";
   $("casesInput").style.fontSize = String(cases).length > 5 ? "22px" : "";
   $("homeBonus").textContent = money(bonus);
   $("homeBonusRow").classList.toggle("hidden", !bonus);
   $("homeBase").textContent = money(b);
-  $("homeBaseLabel").textContent = holiday ? "Фикс × 2 + обед" : "Фикс + обед";
+  $("homeBaseLabel").textContent = "Фикс с доплатами";
   $("homePiece").textContent = money(p);
   $("holidayChip").classList.toggle("hidden", !holiday);
-  $("perCase").textContent = money(num(state.settings.casePrice) * num(state.settings.percent) / 100);
-  $("perThousand").textContent = money(piece(1000));
-  $("holidayRateLabel").textContent = money(state.settings.holidayPay);
+  $("perCase").textContent = shift.rate == null ? "—" : money(shift.rate);
+  $("perThousand").textContent = shift.rate == null ? "—" : money(shift.rate * 1000);
+  $("holidayRateLabel").textContent = money(savedShift?.holiday ? savedShift.base : state.settings.holidayPay);
   const now = workNow();
-  const badge = $("todayBadge"), work = greetingWorkDay(now);
-  badge.textContent = work ? "Работа" : "Выходной"; badge.classList.toggle("is-work", work);
+  const badge = $("todayBadge"), work = isWork(now);
+  badge.textContent = work ? "Работа" : savedShift ? "Выходной · смена внесена" : "Выходной"; badge.classList.toggle("is-work", work);
   const saved = state.shifts[todayKey()];
   $("saveNote").textContent = state.homeDirty ? "Есть несохранённые изменения" : saved ? `Смена за сегодня сохранена: ${money(saved.total)}` : "";
   updateNextShiftCard();
@@ -55,7 +59,7 @@ export function updateHome() {
 }
 
 export function updateHomeDashboard() {
-  const es = monthEntries(workNow()), sum = monthSum(es), cases = es.reduce((a, v) => a + num(v.cases), 0);
+  const es = earnedEntries(workNow()), sum = monthSum(es), cases = es.reduce((a, v) => a + num(v.cases), 0);
   $("homeMonthTotal").textContent = money(sum);
   $("homeMonthShifts").textContent = integer(es.length);
   $("homeMonthShiftsUnit").textContent = plural(es.length, "смена", "смены", "смен");
@@ -95,7 +99,8 @@ export async function saveHomeShift({ silent = false } = {}) {
   $("casesInput").value = String(cases);
   const k = todayKey();
   const meta = state.extra.shiftMeta?.[k];
-  const v = makeShift(cases, holiday, meta?.bonus || 0);
+  const v = makeShift(cases, holiday, state.shifts[k] ? undefined : meta?.bonus, state.shifts[k]);
+  if (!v) return showToast("Нужен сохранённый тариф. Смена не изменена");
   // Commit locally before any network await. Queue coalesces edits by owner/date.
   state.shifts[k] = v; save();
   state.homeDirty = false; renderAll();

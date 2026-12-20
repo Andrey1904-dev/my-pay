@@ -1,3 +1,4 @@
+import { renderSlip } from "./payday.js";
 import { monthForecast } from "./pay.js";
 import { accountId } from './cloud.js';
 // История смен и графики статистики.
@@ -10,6 +11,7 @@ import { cloudDeleteShift, cloudSaveExtra, flushCloudQueue } from './cloud.js';
 import { renderAll, syncHomeInputsFromCloud } from './dashboard.js';
 
 export function renderStats() {
+  renderSlip();
   const a = analyticsForMonth(), es = a.es;
   const bs = es.reduce((x, v) => x + num(v.base), 0), ps = es.reduce((x, v) => x + num(v.piece), 0);
   $("statsMonth").textContent = dateText(state.calendarDate, { month: "long", year: "numeric" }).replace(" г.", "");

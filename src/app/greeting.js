@@ -75,12 +75,18 @@ export function renderGreeting(day = workNow()) {
   $('greetingMessage').setAttribute('aria-busy', String(greetingPending));
 }
 
-export function bindGreetingClock() {
+export function bindGreetingClock(onDayChange) {
+  let day = dateKey(workNow());
   let timer;
   const refresh = () => {
     clearTimeout(timer);
     renderGreeting();
     const now = workNow();
+    if (dateKey(now) !== day) {
+      const previous = day;
+      day = dateKey(now);
+      onDayChange?.(previous, day);
+    }
     const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
     timer = setTimeout(refresh, midnight - now + 50);
   };

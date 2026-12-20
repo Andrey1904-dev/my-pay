@@ -8,7 +8,7 @@ import { cycleTheme } from './theme.js';
 import { openSettings, saveSettings } from './settings.js';
 import { renderPaydayStrip, paydayInfo, savePayday } from './payday.js';
 import { renderStats, renderInsights, clearMonth } from './stats.js';
-import { renderCalendar, openShiftModal, saveModal, deleteShift, undoLastDelete, selectCalendarDate, shiftMonth, goToCurrentMonth } from './calendar.js';
+import { renderCalendar, updateModal, openShiftModal, saveModal, deleteShift, undoLastDelete, selectCalendarDate, shiftMonth, goToCurrentMonth } from './calendar.js';
 import { updateHome, saveHomeShift } from './dashboard.js';
 import { restoreBackup, parseBackup, buildBackup, buildCsv } from './backup.js';
 import { piece, base, total, makeShift, isWork, monthEntries, monthForecast, analyticsForMonth } from './pay.js';
@@ -33,7 +33,24 @@ export function init() {
   applyTheme(); bindEvents();
   syncHomeInputsFromCloud(); renderAll(); refreshNotificationUI();
   if ("Notification" in window && Notification.permission === "granted") scheduleShiftReminder();
-  initCloudAuth(); bindGreetingClock();
+  initCloudAuth();
+  bindGreetingClock((previous, day) => {
+    if (state.selectedDate === previous) {
+      state.selectedDate = day;
+      state.calendarDate = fromKey(day);
+    }
+    if (state.homeDirty) {
+      const cases = $("casesInput").value, holiday = $("holidayInput").checked;
+      openShiftModal(previous);
+      $("modalCases").value = cases;
+      $("modalHoliday").checked = holiday;
+      updateModal();
+      showToast("День сменился. Проверьте и сохраните вчерашний ввод");
+      state.homeDirty = false;
+    }
+    syncHomeInputsFromCloud(true);
+    renderAll();
+  });
 }
 
 init();

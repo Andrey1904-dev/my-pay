@@ -3,32 +3,36 @@ import { workNow } from './utils.js';
 import { dateKey, fromKey, monthPrefix, num, sameMonth } from './utils.js';
 import { state } from './state.js';
 
-export function piece(cases) { return Math.max(0, num(cases)) * num(state.settings.casePrice) * num(state.settings.percent) / 100; }
+import { buildShift, bonusOf, isWorkDay, explainShift, piecePay, reviseShift, round2, summarizeMonth, sumPay } from "../../supabase/functions/_shared/mypay.ts";
 
-export function base(holiday) { return holiday ? num(state.settings.holidayPay) : num(state.settings.basePay); }
-
-export function total(cases, holiday) { return base(holiday) + piece(cases); }
-
-export function makeShift(cases, holiday, bonus = 0) {
-  cases = Math.max(0, Math.floor(num(cases))); holiday = !!holiday; bonus = Math.max(0, num(bonus));
-  return { cases, holiday, base: base(holiday), piece: piece(cases), total: total(cases, holiday) + bonus };
+function rates() {
+  const s = state.settings;
+  return { base_pay: s.basePay, holiday_pay: s.holidayPay, case_price: s.casePrice,
+    piece_percent: s.percent, schedule_start: s.scheduleStart };
 }
-
-export function correctLegacyShift(s) {
-  if (!s || typeof s !== "object") return s;
-  const cases = num(s.cases), oldBase = s.holiday ? 4050 : 2415;
-  if (cases < 0 || num(s.base) !== oldBase || Math.abs(num(s.piece) - cases * 2.0125) > .0051) return s;
-  const bonus = num(s.total) - num(s.base) - num(s.piece);
-  if (bonus < -.011) return s;
-  const b = s.holiday ? 4600 : 2415, p = cases * 1.75;
-  return { ...s, base: b, piece: p, total: b + p + Math.max(0, Math.round(bonus * 100) / 100) };
+export function asRow(s, k = s.k) {
+  return { work_date: k, cases: s.cases, is_holiday: s.holiday, base_pay: s.base,
+    piece_pay: s.piece, total_pay: s.total, piece_rate: s.rate };
+}
+export const piece = cases => piecePay(cases, rates());
+export const base = holiday => round2(holiday ? rates().holiday_pay : rates().base_pay);
+export const total = (cases, holiday) => round2(base(holiday) + piece(cases));
+export const bonusFor = s => bonusOf(asRow(s));
+export const details = s => explainShift(asRow(s));
+export const correctLegacyShift = s => s;
+export function makeShift(cases, holiday, bonus, old) {
+  cases = Math.max(0, Math.floor(num(cases)));
+  const settings = rates();
+  if (old && old.holiday !== !!holiday) return null;
+  const r = old ? reviseShift(asRow(old), cases, bonus) : buildShift("", "", cases, !!holiday, settings);
+  if (!r) return null;
+  const rate = r.piece_rate;
+  return { cases: r.cases, holiday: r.is_holiday, base: r.base_pay, piece: r.piece_pay, rate,
+    total: old ? r.total_pay : round2(r.total_pay + round2(Math.max(0, num(bonus)))) };
 }
 
 export function isWork(d) {
-  const start = fromKey(state.settings.scheduleStart);
-  const t = new Date(d.getFullYear(), d.getMonth(), d.getDate());
-  const diff = Math.round((t - start) / 86400000);
-  return ((diff % 4) + 4) % 4 < 2;
+  return isWorkDay(dateKey(d), rates()) === true;
 }
 
 export function monthEntries(d = state.calendarDate) {
@@ -36,26 +40,20 @@ export function monthEntries(d = state.calendarDate) {
   return Object.entries(state.shifts).filter(([k]) => k.startsWith(prefix)).map(([k, v]) => ({ k, ...v }));
 }
 
-export function monthSum(entries) { return entries.reduce((a, v) => a + num(v.total), 0); }
-
+export function earnedEntries(d, today = workNow()) {
+  const cutoff = dateKey(today);
+  return monthEntries(d).filter(e => e.k <= cutoff);
+}
+export function monthSum(entries) { return sumPay(entries.map(e => asRow(e))); }
 export function monthForecast(d = workNow()) {
-  const es = monthEntries(d);
+  const es = monthEntries(d), today = workNow();
   if (!es.length) return null;
-  const sum = monthSum(es);
-  const today = workNow();
-  if (!sameMonth(d, today)) return Math.round(sum);
-  const avg = sum / es.length;
-  const days = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
-  let remaining = 0;
-  for (let n = today.getDate(); n <= days; n++) {
-    const x = new Date(d.getFullYear(), d.getMonth(), n);
-    if (isWork(x) && !state.shifts[dateKey(x)]) remaining++;
-  }
-  return Math.round(sum + avg * remaining);
+  if (!sameMonth(d, today)) return monthSum(es);
+  return summarizeMonth(es.map(e => asRow(e)), dateKey(today), rates()).forecast;
 }
 
 export function analyticsForMonth(d = state.calendarDate) {
-  const es = monthEntries(d).sort((a, b) => a.k.localeCompare(b.k));
+  const es = earnedEntries(d).sort((a, b) => a.k.localeCompare(b.k));
   const sum = monthSum(es);
   const best = es.reduce((a, v) => !a || num(v.total) > num(a.total) ? v : a, null);
   const avg = es.length ? sum / es.length : 0;

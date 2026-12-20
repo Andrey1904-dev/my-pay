@@ -266,7 +266,7 @@ describe("отчёты", () => {
     const t = backend.lastText().replace(/\u00a0/g, " ");
     assert.match(t, /<b>500<\/b> чехлов/);
     assert.match(t, /3 472,84 ₽/);
-    assert.match(t, /ставка 2 627,84 ₽ \+ сделка 845 ₽/);
+    assert.match(t, /Фикс 2 627,84 ₽ .* \+ сделка 845 ₽/);
   });
 
   test("/month считает только текущий месяц", async () => {
@@ -282,7 +282,7 @@ describe("отчёты", () => {
   test("/forecast объясняет оставшиеся смены", async () => {
     await send(bot, "Прогноз");
     const t = backend.lastText().replace(/\u00a0/g, " ");
-    assert.match(t, /Впереди по графику 2\/2: 2 смены до 30 сентября/);
+    assert.match(t, /Осталось без записи по графику 2\/2: 2 смены до 30 сентября/);
     assert.match(t, /≈ <b>17 947,36 ₽<\/b>/);
     assert.match(t, /Завтра: рабочий день, начало в 08:00/);
   });
@@ -620,4 +620,108 @@ describe('основная клавиатура и восстановленны�
     await send(bot,'/delete_expense secret');assert.match(b.lastText(),/не найдена/);
     assert.equal(b.db.user_app_data[0].payload.transactions.length,1);
   });
+});
+
+import { loadApp } from "./helpers/load-app.mjs";
+import { settlement } from "../supabase/functions/_shared/mypay.ts";
+
+test("Один набор смен в собранном PWA и обработчике Telegram", async t => {
+  const settings = { ...DEFAULT_SETTINGS, schedule_start: "2026-09-01", user_id: USER };
+  const rows = [
+    buildShift(USER, "2026-09-10", 100, false, settings),
+    buildShift(USER, "2026-09-20", 101, false, settings),
+  ];
+  const app = loadApp({ now: NOW.toISOString(), settings: { scheduleStart: settings.schedule_start } });
+  t.after(() => app.close());
+  const api = app.MyPay;
+  const text = id => app.text(id).replaceAll("\u00a0"," ");
+  assert.match(text("earningsCaption"), /Предварительно/);
+  assert.equal(text("monthTotal"), "0 ₽");
+  for (const r of rows) {
+    const shift = api.makeShift(r.cases, false);
+    assert.equal(shift.total, r.total_pay);
+    api.state.shifts[r.work_date] = shift;
+  }
+  api.renderAll();
+  assert.equal(text("monthTotal"), "5 181,75 ₽");
+  assert.equal(text("monthForecast"), "10 363,51 ₽");
+  assert.match(text("slipSummary"), /налог не рассчитан/);
+  const holiday = buildShift(USER,"2026-09-30",101,true,settings);
+  holiday.total_pay += 100;
+  rows.push(holiday);
+  api.state.shifts[holiday.work_date] = api.makeShift(101,true,100);
+  api.renderAll();
+  assert.equal(text("monthForecast"), "12 649,38 ₽");
+  assert.equal(text("monthTotal"), "5 181,75 ₽");
+  assert.equal(api.paydayInfo().expected,3281.75);
+  const extra = { slips: {} };
+  const b = linkedBackend({settings:[settings],shifts:rows,user_app_data:[{user_id:USER,payload:extra}]});
+  const bot = makeBot(b);
+  await send(bot,"/forecast");
+  assert.ok(b.lastText().replaceAll("\u00a0"," ").includes(text("monthForecast")));
+  assert.match(b.lastText(),/1 смена до/);
+  await send(bot,"/month");
+  assert.ok(b.lastText().replaceAll("\u00a0"," ").includes(text("slipSummary")));
+  app.input("slip-advance", 1200);
+  app.input("slip-gross", 5400);
+  app.input("slip-withheld", 400);
+  app.$("saveSlip").click();
+  assert.equal(api.paydayInfo().expected,3800);
+  b.db.user_app_data[0].payload.slips = JSON.parse(app.window.localStorage.getItem("myPayExtra")).slips;
+  await send(bot,"/month");
+  assert.ok(b.lastText().replaceAll("\u00a0"," ").includes(text("slipSummary")));
+  for (const r of rows) {
+    const now = new Date(r.work_date+"T09:00:00Z");
+    const day = loadApp({ now: now.toISOString(), settings:{scheduleStart:settings.schedule_start}, shifts:api.state.shifts });
+    t.after(() => day.close());
+    await send(makeBot(b,{now}),"/today");
+    const response = b.lastText().replaceAll("\u00a0"," ");
+    assert.ok(response.includes(day.text("shiftTotal")));
+    assert.ok(response.includes(day.text("shiftDetails")));
+    if (r.cases === 101 && !r.is_holiday) {
+      assert.match(day.text("todayBadge"),/Выходной · смена внесена/);
+      assert.match(response,/выходной/);
+      assert.equal(r.base_pay,2415);
+    }
+    if (r.is_holiday) assert.match(response,/премия 100 ₽/);
+  }
+  assert.deepEqual(app.errors,[]);
+});
+
+test("Исторический тариф, премия и неполная запись после смены настроек", async t => {
+  const app = loadApp({now:NOW.toISOString()});
+  t.after(() => app.close());
+  const api = app.MyPay, k = "2026-09-15";
+  api.state.shifts[k] = api.makeShift(101,true,100);
+  Object.assign(api.state.settings,{holidayPay:8000,casePrice:12});
+  api.openShiftModal(k);
+  app.input("modalCases",102);
+  await api.saveModal();
+  assert.equal(api.state.shifts[k].total,4878.50);
+  delete api.state.shifts[k].rate;
+  api.openShiftModal(k);
+  app.input("modalCases",103);
+  await api.saveModal();
+  assert.equal(api.state.shifts[k].cases,102);
+  const row = buildShift(USER,TODAY,102,true,DEFAULT_SETTINGS);
+  delete row.piece_rate;
+  const b = linkedBackend({shifts:[row]});
+  await send(makeBot(b),"103");
+  assert.match(b.lastText(),/Нет сохранённого тарифа/);
+  assert.equal(b.db.shifts[0].cases,102);
+});
+
+test("Граница месяца по Екатеринбургу, 15/16, нулевые удержания и реальные платежи", t => {
+  const rows = [15,16].map(day => buildShift(USER,"2026-09-"+day,101,false,DEFAULT_SETTINGS));
+  assert.equal(settlement(rows,TODAY).advance,1900);
+  assert.equal(settlement(rows,TODAY,{advance:0,withheld:0}).second,5183.5);
+  assert.equal(settlement(rows,TODAY,{net:4700,advance:1000,second:3600}).second,3600);
+  assert.equal(settlement([{...rows[0],base_pay:3000}],TODAY).advance,null);
+  for (const [time,expected] of [["18:59:59","2026-09-30"],["19:00:00","2026-10-01"]]) {
+    const now = "2026-09-30T"+time+"Z";
+    const app = loadApp({now});
+    t.after(() => app.close());
+    assert.equal(app.MyPay.dateKey(app.MyPay.workNow()),expected);
+    assert.equal(dateKeyInTz(new Date(now)),expected);
+  }
 });

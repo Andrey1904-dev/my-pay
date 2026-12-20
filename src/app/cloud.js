@@ -3,7 +3,7 @@ import { renderGreeting } from './greeting.js';
 import { $, isDateKey, num, todayKey, uid } from './utils.js';
 import { anyModalOpen, confirmAction, promptNumber, showToast } from './dialogs.js';
 import { loadTelegramStatus, updateProfileUI } from './profile.js';
-import { DEFAULTS, isLegacySet, normalizeExtra, normalizeSettings, save, state, structuredCloneSafe } from './state.js';
+import { DEFAULTS, normalizeExtra, normalizeSettings, save, state, structuredCloneSafe } from './state.js';
 import { renderAll, syncHomeInputsFromCloud } from './dashboard.js';
 import { correctLegacyShift } from './pay.js';
 import { applyTheme } from './theme.js';
@@ -271,10 +271,10 @@ export async function cloudLoad() {
       currentProfile = profileResult.data || null;
       saveShiftVersions(userId, Object.fromEntries((shiftsResult.data || []).map(row => [row.work_date, row.updated_at])));
       state.shifts = Object.fromEntries((shiftsResult.data || []).filter(x => isDateKey(x.work_date)).map(x => [x.work_date,
-        correctLegacyShift({ cases: num(x.cases), holiday: !!x.is_holiday, base: num(x.base_pay), piece: num(x.piece_pay), total: num(x.total_pay) })]));
+        correctLegacyShift({ rate: x.piece_rate, cases: num(x.cases), holiday: !!x.is_holiday, base: num(x.base_pay), piece: num(x.piece_pay), total: num(x.total_pay) })]));
       state.extra = normalizeExtra(extraResult.data?.payload || { theme: state.extra.theme });
       save(); applyTheme(); syncHomeInputsFromCloud(); hideCloudNotice(); renderAll();
-      if (!sd || isLegacySet(sd.base_pay, sd.case_price, sd.piece_percent)) await cloudSaveSettings();
+      if (!sd) await cloudSaveSettings();
       if (!currentProfile?.name) {
         const meta = currentUser.user_metadata || {};
         const name = String(meta.full_name || meta.name || [meta.given_name, meta.family_name].filter(Boolean).join(" ") || "").trim();
@@ -313,7 +313,7 @@ export async function cloudSaveProfile(name) {
 }
 
 export function shiftPayload(date, shift) {
-  return { user_id: currentUser.id, work_date: date, cases: num(shift.cases), is_holiday: !!shift.holiday, base_pay: num(shift.base), piece_pay: num(shift.piece), total_pay: num(shift.total), piece_rate: shift.cases > 0 ? num(shift.piece) / num(shift.cases) : num(state.settings.casePrice) * num(state.settings.percent) / 100 };
+  return { user_id: currentUser.id, work_date: date, cases: num(shift.cases), is_holiday: !!shift.holiday, base_pay: num(shift.base), piece_pay: num(shift.piece), total_pay: num(shift.total), piece_rate: shift.rate ?? null };
 }
 
 export async function cloudSaveShift(date, shift) {
@@ -363,7 +363,7 @@ function showShiftConflict(op, server) {
       saveShiftVersions(op.userId, versions);
       saveQueue(local ? q.map(x => x.id === op.id ? { ...x, expected: server?.updated_at ?? null } : x) : q.filter(x => x.id !== op.id));
       if (!local) {
-        if (server) state.shifts[op.date] = correctLegacyShift({ cases: num(server.cases), holiday: !!server.is_holiday, base: num(server.base_pay), piece: num(server.piece_pay), total: num(server.total_pay) });
+        if (server) state.shifts[op.date] = correctLegacyShift({ rate: server.piece_rate, cases: num(server.cases), holiday: !!server.is_holiday, base: num(server.base_pay), piece: num(server.piece_pay), total: num(server.total_pay) });
         else delete state.shifts[op.date];
         save(); syncHomeInputsFromCloud(); renderAll();
       }
@@ -395,6 +395,8 @@ async function saveExtraSnapshot(userId, extra) {
     const latest = await db.from(CLOUD_EXTRA_TABLE).select("payload,updated_at").eq("user_id", userId).maybeSingle();
     if (latest.error) return latest;
     const payload = { ...extra };
+    const remoteSlips = latest.data?.payload?.slips;
+    if (remoteSlips) payload.slips = { ...remoteSlips, ...extra.slips };
     for (const key of keys) if (Object.hasOwn(latest.data?.payload || {}, key)) payload[key] = latest.data.payload[key];
     const updated_at = new Date(Math.max(Date.now(), (Date.parse(latest.data?.updated_at || "") || 0) + 1)).toISOString();
     const result = latest.data

@@ -15,7 +15,7 @@
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon-192.png">
   <title>Моя смена · CASE.PLACE SALARY</title>
-  <link rel="stylesheet" href="style.css?v=1.14">
+  <link rel="stylesheet" href="style.css?v=1.15">
 </head>
 <body>
 <script>
@@ -76,7 +76,7 @@ try {
     <div class="brand">
       <div class="brand-mark" aria-hidden="true">₽</div>
       <div class="brand-text">
-        <div class="brand-title">CASE.PLACE <span>SALARY</span> <span class="brand-version" id="brandVersion">V1.14</span></div>
+        <div class="brand-title">CASE.PLACE <span>SALARY</span> <span class="brand-version" id="brandVersion">V1.15</span></div>
         <div class="brand-subtitle">Смены · чехлы · заработок</div>
       </div>
     </div>
@@ -111,6 +111,7 @@ try {
           <span class="chip chip-light hidden" id="holidayChip"><svg><use href="#i-star"/></svg>Праздник</span>
         </div>
         <div class="hero-value num" id="shiftTotal">0 ₽</div>
+        <small id="shiftDetails"></small>
         <div class="hero-breakdown">
           <div><span id="homeBaseLabel">Фикс + обед</span><b class="num" id="homeBase">2 415 ₽</b></div>
           <div><span>Сделка</span><b class="num" id="homePiece">0 ₽</b></div>
@@ -149,7 +150,7 @@ try {
       </details>
       <article class="card snapshot">
         <div class="month-summary"><span id="homeMonthName">Этот месяц</span><span class="month-count"><b class="num" id="homeMonthShifts">0</b> <span id="homeMonthShiftsUnit">смен</span></span></div>
-        <div class="month-summary month-income"><strong class="num" id="homeMonthTotal">0 ₽</strong><span>заработок за месяц</span></div>
+        <div class="month-summary month-income"><strong class="num" id="homeMonthTotal">0 ₽</strong><span>до удержаний за месяц</span></div>
         <details class="month-details"><summary>Подробнее</summary><div class="snapshot-stats">
           <div><b class="num" id="homeMonthCases">0</b><span>чехлов</span></div>
           <div><b class="num" id="homeAvgShift">0 ₽</b><span>за смену</span></div>
@@ -218,7 +219,7 @@ try {
       </div>
 
       <article class="hero-card">
-        <span class="hero-kicker">Заработано за месяц</span>
+        <span class="hero-kicker">За месяц до удержаний</span>
         <div class="hero-value num" id="monthTotal">0 ₽</div>
         <div class="hero-meta"><span id="monthShiftsLabel">0 смен</span><span id="monthCasesLabel">0 чехлов</span></div>
       </article>
@@ -235,7 +236,20 @@ try {
 
 
 
-      <div class="payday-strip" id="paydayStrip" hidden="">
+      <article class="card payroll">
+        <b>Выплаты за <span id="slipMonth"></span></b>
+        <p id="slipSummary"></p>
+        <details><summary>Внести данные расчётного листка</summary>
+          <p>Все суммы в рублях. Неизвестные оставьте пустыми. Ноль означает подтверждённое отсутствие суммы. Данные доступны также в привязанном боте.</p>
+          <label class="field">Начислено до удержаний<input type="number" step="0.01" min="0" max="999999999" inputmode="decimal" id="slip-gross" placeholder="Нет данных"></label>
+<label class="field">НДФЛ и другие удержания всего<input type="number" step="0.01" min="0" max="999999999" inputmode="decimal" id="slip-withheld" placeholder="Нет данных"></label>
+<label class="field">Полученный аванс<input type="number" step="0.01" min="0" max="999999999" inputmode="decimal" id="slip-advance" placeholder="Нет данных"></label>
+<label class="field">На руки за весь месяц, включая аванс<input type="number" step="0.01" min="0" max="999999999" inputmode="decimal" id="slip-net" placeholder="Нет данных"></label>
+<label class="field">Полученная вторая выплата<input type="number" step="0.01" min="0" max="999999999" inputmode="decimal" id="slip-second" placeholder="Нет данных"></label>
+<button class="btn btn-primary" type="button" id="saveSlip">Сохранить за месяц</button>
+        </details>
+      </article>
+      <div class="payday-strip" id="paydayStrip">
         <span class="payday-icon"><svg><use href="#i-card"></use></svg></span>
         <div class="payday-copy"><b id="paydayTitle">До аванса 6 дней</b><small id="paydayMeta">ожидаемо ≈ 30 000 ₽</small></div>
         <button class="btn btn-ghost btn-sm" id="paydaySetupBtn" type="button">Даты</button>
@@ -312,7 +326,7 @@ try {
         <svg><use href="#i-bell"/></svg>
         <div><b>Напоминания о сменах</b><p id="notificationTipText">Разреши уведомления, чтобы приложение напоминало о ближайшей смене.</p><button class="btn-text" id="enableNotificationsBtn">Включить уведомления</button></div>
       </article>
-      <div class="app-footer"><span id="appVersion">V1.14</span> · CASE.PLACE SALARY</div>
+      <div class="app-footer"><span id="appVersion">V1.15</span> · CASE.PLACE SALARY</div>
     </section>
   </main>
 
@@ -338,7 +352,7 @@ try {
     </div>
     <label class="field">Комментарий<textarea id="modalNote" rows="2" maxlength="160" placeholder="Например: переработка, сложная смена"></textarea></label>
     <label class="toggle-row"><span><b>Праздничная смена</b><small>Ставка <span class="num" id="modalHolidayRate">4 600 ₽</span></small></span><span class="switch"><input type="checkbox" id="modalHoliday"><i></i></span></label>
-    <div class="preview"><span>Итого за смену</span><strong class="num" id="modalTotal">0 ₽</strong></div>
+    <p id="modalDetails"></p><div class="preview"><span>Итого за смену</span><strong class="num" id="modalTotal">0 ₽</strong></div>
     <div class="preview-sub" id="modalHourly">—</div>
     <button class="btn btn-primary btn-lg" id="modalSave"><span>Сохранить</span></button>
     <button class="btn btn-ghost danger" id="modalDelete"><svg><use href="#i-trash"/></svg><span>Удалить смену</span></button>
@@ -491,7 +505,7 @@ try {
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2" crossorigin="anonymous"></script>
-<script src="script.js?v=1.14"></script>
+<script src="script.js?v=1.15"></script>
 <script>
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(() => {}));

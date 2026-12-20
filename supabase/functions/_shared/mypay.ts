@@ -44,7 +44,7 @@ export function num(v: unknown, fallback = 0): number {
 }
 
 export function round2(n: number): number {
-  return Math.round(n * 100) / 100;
+  return Math.round((n + Number.EPSILON * Math.abs(n)) * 100) / 100;
 }
 
 export function money(n: number): string {
@@ -87,25 +87,17 @@ export function normalizeSettings(raw: Partial<Record<keyof Settings, unknown>> 
     return Number.isFinite(v) && v >= min ? v : (DEFAULT_SETTINGS[k] as number);
   };
   const schedule = typeof s.schedule_start === "string" && isDateKey(s.schedule_start) ? s.schedule_start : null;
-  const corrected = num(s.base_pay) === 2415 && num(s.case_price) === 8.05 && num(s.piece_percent) === 25;
   return {
     base_pay: pick("base_pay", 0),
-    holiday_pay: corrected && num(s.holiday_pay) === 4050 ? 4600 : pick("holiday_pay", 0),
-    case_price: corrected ? 7 : pick("case_price", 0),
-    piece_percent: pick("piece_percent", 0),
+    holiday_pay: pick("holiday_pay", 0),
+    case_price: pick("case_price", 0),
+    piece_percent: Math.min(100, pick("piece_percent", 0)),
     schedule_start: schedule,
   };
 }
 
-/** Narrow correction of the old standard tariff; preserve bonuses and custom rates. */
-export function correctLegacyShift(s: ShiftRow): ShiftRow {
-  const oldBase = s.is_holiday ? 4050 : 2415;
-  if (s.cases < 0 || num(s.base_pay) !== oldBase || Math.abs(num(s.piece_pay) - s.cases * 2.0125) > .0051) return s;
-  const bonus = num(s.total_pay) - num(s.base_pay) - num(s.piece_pay);
-  if (bonus < -.011) return s;
-  const base = s.is_holiday ? 4600 : 2415, piece = piecePay(s.cases, DEFAULT_SETTINGS);
-  return { ...s, base_pay: base, piece_pay: piece, total_pay: round2(base + piece + Math.max(0, round2(bonus))) };
-}
+// Retain the public reader without ever repricing a saved row.
+export function correctLegacyShift(s: ShiftRow): ShiftRow { return s; }
 
 export function piecePay(cases: number, s: Settings): number {
   return round2(Math.max(0, num(cases)) * s.case_price * s.piece_percent / 100);
@@ -127,6 +119,7 @@ export function buildShift(userId: string, workDate: string, cases: number, isHo
     cases: c,
     is_holiday: !!isHoliday,
     base_pay: basePay(isHoliday, s),
+    piece_rate: s.case_price * s.piece_percent / 100,
     piece_pay: piecePay(c, s),
     total_pay: totalPay(c, isHoliday, s),
   };
@@ -228,25 +221,27 @@ export interface MonthSummary {
   avg: number;
   best: ShiftRow | null;
   forecast: number | null;
+  planned: number;
   remainingWorkDays: number;
 }
 
 export function summarizeMonth(rows: ShiftRow[], todayKey: string, s: Settings): MonthSummary {
+  const scheduled = rows.filter(r => r.work_date > todayKey);
+  const planned = sumPay(scheduled);
+  const saved = new Set(rows.map(r => r.work_date));
+  rows = rows.filter(r => r.work_date <= todayKey);
   const shifts = rows.length;
   const cases = rows.reduce((a, r) => a + num(r.cases), 0);
-  const total = round2(rows.reduce((a, r) => a + num(r.total_pay), 0));
+  const total = sumPay(rows);
   const avg = shifts ? round2(total / shifts) : 0;
   const best = rows.reduce<ShiftRow | null>((b, r) => (!b || num(r.total_pay) > num(b.total_pay) ? r : b), null);
   const { to } = monthRange(todayKey);
   let remainingWorkDays = 0;
-  const saved = new Set(rows.map((r) => r.work_date));
-  for (let k = addDays(todayKey, 1); k <= to; k = addDays(k, 1)) {
-    const w = isWorkDay(k, s);
-    if (w === null ? false : w) remainingWorkDays++;
+  for (let k = todayKey; k <= to; k = addDays(k, 1)) {
+    if (!saved.has(k) && isWorkDay(k, s)) remainingWorkDays++;
   }
-  if (!saved.has(todayKey) && isWorkDay(todayKey, s)) remainingWorkDays++;
-  const forecast = shifts ? round2(total + remainingWorkDays * avg) : null;
-  return { shifts, cases, total, avg, best, forecast, remainingWorkDays };
+  const forecast = shifts || scheduled.length ? round2(total + planned + remainingWorkDays * avg) : null;
+  return { shifts, cases, total, avg, best, forecast, planned, remainingWorkDays };
 }
 
 // ---------- разбор ввода ----------
@@ -504,3 +499,68 @@ export const BOT_COMMANDS = [
   { command: "settings", description: "⚙️ Настройки и напоминания" },
   { command: "help", description: "❓ Как пользоваться" },
 ];
+
+export function sumPay(rows: ShiftRow[]) {
+  return rows.reduce((sum, r) => sum + Math.round(round2(num(r.total_pay)) * 100), 0) / 100;
+}
+
+export function bonusOf(r: ShiftRow) {
+  return round2(r.total_pay - r.base_pay - r.piece_pay);
+}
+
+// Only the recorded unit price is authoritative. A rounded total can hide
+// several different rates, especially for short shifts.
+export function reviseShift(r: ShiftRow, cases: number, bonus = bonusOf(r)): ShiftRow | null {
+  if (![r.base_pay, r.piece_pay, r.total_pay, r.cases, bonus, bonusOf(r)].every(v => Number.isFinite(v) && v >= 0)) return null;
+  let piece = r.piece_pay;
+  if (cases !== r.cases) {
+    if (r.piece_rate == null || !Number.isFinite(r.piece_rate) || r.piece_rate < 0) return null;
+    piece = round2(cases * r.piece_rate);
+  }
+  return { ...r, cases, piece_pay: piece, total_pay: round2(r.base_pay + piece + round2(bonus)) };
+}
+
+function fixedDetails(row: ShiftRow) {
+  if (typeof row.is_holiday !== "boolean" || row.base_pay !== fixedPart(row.is_holiday)) return null;
+  const raw = row.is_holiday ? PAY.holidayBase : PAY.base;
+  return { raw, district: round2(row.base_pay - raw - PAY.lunch) };
+}
+
+export function explainShift(row: ShiftRow) {
+  if (![row.base_pay, row.piece_pay, row.total_pay, bonusOf(row)].every(v => Number.isFinite(v) && v >= 0))
+    return "Недостаточно данных для разбивки. До удержаний.";
+  const d = fixedDetails(row);
+  const fixed = d
+    ? `Выход ${money(d.raw)} + питание ${money(PAY.lunch)} + районный ×${PAY.district} (доплата ${money(d.district)})`
+    : `Фикс ${money(row.base_pay)} (состав неизвестен)`;
+  return `${fixed} + сделка ${money(row.piece_pay)} + премия ${money(bonusOf(row))}. До удержаний.`;
+}
+
+export type Slip = Partial<Record<"gross" | "withheld" | "advance" | "net" | "second", number>>;
+export function settlement(rows: ShiftRow[], today: string, slip: Slip = {}) {
+  const known = (key: keyof Slip) => {
+    const n = slip?.[key];
+    return typeof n === "number" && Number.isFinite(n) && n >= 0 ? round2(n) : null;
+  };
+  const earned = rows.filter(r => r.work_date <= today);
+  const gross = known("gross") ?? sumPay(earned);
+  const withheld = known("withheld");
+  const parts = earned.filter(r => +r.work_date.slice(-2) <= 15).map(fixedDetails);
+  const estimate = parts.includes(null) ? null : round2(parts.reduce((v,p) => v + (p?.raw ?? 0), 0));
+  const advance = known("advance") ?? estimate;
+  const net = known("net");
+  const balance = advance == null ? null : round2((net ?? (gross - (withheld ?? 0))) - advance);
+  const second = known("second") ?? (balance == null ? null : Math.max(0, balance));
+  const amount = (v: number | null) => v == null ? "нужна сумма аванса" : money(v);
+  const text = [
+    `До удержаний (${known("gross") == null ? "смены" : "листок"}): ${money(gross)}`,
+    withheld == null ? "Удержания неизвестны, налог не рассчитан" : `НДФЛ и другие удержания: ${money(withheld)}`,
+    `Аванс (${known("advance") == null ? "оценка" : "факт"}): ${amount(advance)}`,
+    `Вторая выплата (${known("second") == null ? "ожидается" : "факт"}): ${amount(second)}`,
+    net == null ? "На руки за месяц: нет данных" : `На руки за месяц (факт): ${money(net)}`,
+    ...(known("second") != null && balance != null && known("second") !== balance && (net != null || withheld != null)
+      ? [`Разница второй выплаты с расчётом: ${money(round2(second! - balance))}`] : []),
+    ...(balance != null && balance < 0 ? ["Аванс превышает расчётную сумму"] : []),
+  ].join("\n");
+  return { advance, second, text, actualAdvance: known("advance") != null, actualSecond: known("second") != null };
+}

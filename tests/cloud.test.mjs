@@ -124,7 +124,7 @@ test('offline reload without CDN SDK still queues edits for the cached account',
 });
 
 test('PWA detects Telegram conflict and keeps both versions until an explicit choice', async () => {
-  const backend = createFakeSupabase({ tables:{ shifts:[{ user_id:'user-a',work_date:key(),cases:1000,is_holiday:false,base_pay:2415,piece_pay:1750,total_pay:4165,updated_at:'v1' }] } });
+  const backend = createFakeSupabase({ tables:{ shifts:[{ user_id:'user-a',work_date:key(),cases:1000,is_holiday:false,base_pay:2415,piece_pay:1750,total_pay:4165,piece_rate:1.75,updated_at:'v1' }] } });
   const app = await open(backend); await tick(30);
   backend.control.failWrites = true;
   app.input('casesInput',1200); await app.MyPay.saveHomeShift();

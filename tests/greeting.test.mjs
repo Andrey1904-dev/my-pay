@@ -149,7 +149,8 @@ test('Yekaterinburg midnight updates even with an unsaved draft; foreground refr
     assert.ok(delay>=1000 && delay<=1100);
     app.window.__testNow='2026-10-26T19:00:00Z';midnightCallback();
     assert.equal(app.text('greetingMessage'),'Это твоя вторая смена 🥺');assert.match(app.text('todayLabel'),/27 октября/);
-    assert.equal(app.MyPay.homeDirty,true);assert.equal(app.$('casesInput').value,'123');
+    assert.equal(app.MyPay.state.modalDate,'2026-10-26');assert.equal(app.$('modalCases').value,'123');
+    assert.equal(app.MyPay.homeDirty,false);assert.equal(app.$('casesInput').value,'');
     app.window.__testNow='2026-10-27T19:01:00Z';app.document.dispatchEvent(new app.window.Event('visibilitychange'));
     assert.equal(app.text('greetingMessage'),'Сегодня отдыхаешь, заслуженный отдых 😴');
     app.window.setTimeout=original;
