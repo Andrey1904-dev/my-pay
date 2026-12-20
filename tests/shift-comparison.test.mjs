@@ -27,7 +27,7 @@ for(const [date,label] of [['2026-10-24','вчера'],['2026-10-20','неско
     const {backend,send}=setup([historical(date,4000)]);
     const old=structuredClone(backend.db.shifts[0]);
     const text=await send('1000');
-    assert.match(text,/📈 На 165 ₽ больше прошлой смены!/);
+    assert.match(text,/📈 На 143,55 ₽ больше прошлой смены!/);
     assert.deepEqual(backend.db.shifts[0],old);
     const query=backend.restLog.find(x=>x.table==='shifts'&&x.search.includes('work_date=lt.'));
     const params=new URLSearchParams(query.search);
@@ -38,7 +38,7 @@ for(const [date,label] of [['2026-10-24','вчера'],['2026-10-20','неско
   });
 }
 
-for(const [pay,expected] of [[3000,'📈 На 1 165 ₽ больше прошлой смены!'],[5000,'📉 На 835 ₽ меньше прошлой смены!'],[4165,'🟰 Столько же, сколько в прошлую смену!']]) {
+for(const [pay,expected] of [[3000,'📈 На 1 013,55 ₽ больше прошлой смены!'],[5000,'📉 На 726,45 ₽ меньше прошлой смены!'],[4165,'🟰 Столько же, сколько в прошлую смену!']]) {
   test(`сравнение с ${pay}: корректные направление и сумма`,async()=>{
     const {backend,send}=setup([historical('2026-10-24',pay)]);
     const text=await send('1000');
@@ -58,14 +58,14 @@ test('первая смена: сравнения нет, ответ по-пре
 
 test('обновление 1200→500 сравнивается с предыдущим днём работы, не с сегодняшними 1200',async()=>{
   const {backend,send}=setup([historical('2026-10-20',4000)]);
-  assert.match(await send('1200'),/На 515 ₽ больше/);
+  assert.match(await send('1200'),/На 448,05 ₽ больше/);
   const updated=await send('500');
   assert.match(updated,/Информация обновлена!/);
-  assert.match(updated,/На 710 ₽ меньше/);
+  assert.match(updated,/На 617,70 ₽ меньше/);
   assert.equal(backend.db.shifts.find(s=>s.work_date===today).cases,500);
   assert.equal(backend.db.shifts.length,2);
   const unchanged=structuredClone(backend.db.shifts);
-  assert.match(await send('500'),/Информация обновлена![\s\S]*На 710 ₽ меньше/);
+  assert.match(await send('500'),/Информация обновлена![\s\S]*На 617,70 ₽ меньше/);
   assert.deepEqual(backend.db.shifts,unchanged);
 });
 
@@ -75,7 +75,7 @@ test('будущие смены, текущая запись, чужие стр�
   const {backend,send}=setup([historical('2026-10-20',4000),future,other,historical(today,4515,{cases:1200,base_pay:2415,piece_pay:2100,piece_rate:1.75})],{
     user_app_data:[{user_id:user,payload:{workdayOverrides:{'2026-10-24':true}}}],
   });
-  const text=await send('500');assert.match(text,/На 710 ₽ меньше/);
+  const text=await send('500');assert.match(text,/На 617,70 ₽ меньше/);
   assert.deepEqual(backend.db.shifts[1],future);assert.deepEqual(backend.db.shifts[2],other);
 });
 
@@ -87,30 +87,30 @@ test('только будущая смена: не показывать срав
 test('выбирается ближайшая фактическая смена, даже если она в выходной по графику',async()=>{
   // schedule_start 20 Oct: 22/23 Oct are rest days. Saved 23rd still counts.
   const {send}=setup([historical('2026-10-20',4000),historical('2026-10-23',5000)]);
-  assert.match(await send('1000'),/На 835 ₽ меньше/);
+  assert.match(await send('1000'),/На 726,45 ₽ меньше/);
 });
 
 test('предыдущая праздничная смена использует сохранённую выплату',async()=>{
   const {send}=setup([historical('2026-10-24',6350,{is_holiday:true,base_pay:4600,piece_pay:1750,cases:1000})]);
-  assert.match(await send('1000'),/На 2 185 ₽ меньше/);
+  assert.match(await send('1000'),/На 1 900,95 ₽ меньше/);
 });
 
 test('текущая праздничная смена сохраняет тариф и сравнивается с прошлой фактической',async()=>{
   const {send}=setup([historical('2026-10-24',4165),historical(today,6350,{is_holiday:true,base_pay:4600,piece_pay:1750,piece_rate:1.75,cases:1000})]);
-  assert.match(await send('1000'),/На 2 185 ₽ больше/);
+  assert.match(await send('1000'),/На 1 900,95 ₽ больше/);
 });
 
 for(const pay of [0,2415]) {
   test(`нулевая выработка предыдущей смены с оплатой ${pay} считается внесённой`,async()=>{
     const {send}=setup([historical('2026-10-20',4000),historical('2026-10-24',pay,{cases:0,base_pay:pay,piece_pay:0})]);
     const text=await send('1000');
-    assert.ok(text.includes(`На ${money(4165-pay).replace(/\u00a0/g,' ')} больше`));
+    assert.ok(text.includes(`На ${money((4165-pay)*.87).replace(/\u00a0/g,' ')} больше`));
   });
 }
 
 test('исторический legacy-тариф берётся без correctLegacyShift и текущих настроек',async()=>{
   const {backend,send}=setup([historical('2026-10-24',4427.5,{base_pay:2415,piece_pay:2012.5,cases:1000})]);
-  assert.match(await send('1000'),/На 262,50 ₽ меньше/);
+  assert.match(await send('1000'),/На 228,38 ₽ меньше/);
   assert.equal(backend.db.shifts[0].total_pay,4427.5);
 });
 

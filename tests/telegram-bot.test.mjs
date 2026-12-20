@@ -265,8 +265,8 @@ describe("отчёты", () => {
     await send(bot, "Сегодня");
     const t = backend.lastText().replace(/\u00a0/g, " ");
     assert.match(t, /<b>500<\/b> чехлов/);
-    assert.match(t, /3 472,84 ₽/);
-    assert.match(t, /Фикс 2 627,84 ₽ .* \+ сделка 845 ₽/);
+    assert.match(t, /3 021,37 ₽/);
+    assert.match(t, /После НДФЛ · оценка при 13%/);
   });
 
   test("/month считает только текущий месяц", async () => {
@@ -274,16 +274,16 @@ describe("отчёты", () => {
     const t = backend.lastText().replace(/\u00a0/g, " ");
     assert.match(t, /Сентябрь 2026/);
     assert.match(t, /2 смены · 2 200 чехлов/);
-    assert.match(t, /Заработано: <b>8 973,68 ₽<\/b>/);
-    assert.match(t, /Лучшая: 4 655,84 ₽ \(26 сентября\)/);
-    assert.match(t, /Прогноз месяца: 17 947,36 ₽/);
+    assert.match(t, /Заработано: После НДФЛ · оценка при 13%: 7 807,10 ₽/);
+    assert.match(t, /Лучшая: 4 050,58 ₽ \(26 сентября\)/);
+    assert.match(t, /Прогноз месяца: 15 614,20 ₽/);
   });
 
   test("/forecast объясняет оставшиеся смены", async () => {
     await send(bot, "Прогноз");
     const t = backend.lastText().replace(/\u00a0/g, " ");
     assert.match(t, /Осталось без записи по графику 2\/2: 2 смены до 30 сентября/);
-    assert.match(t, /≈ <b>17 947,36 ₽<\/b>/);
+    assert.match(t, /≈ <b>15 614,20 ₽<\/b>/);
     assert.match(t, /Завтра: рабочий день, начало в 08:00/);
   });
 
@@ -368,12 +368,12 @@ describe("напоминания", () => {
     // 30.09 — рабочий, 1.10 — выходной по графику: только итоги месяца.
     const last = pickReminders({ reminder_hour: 21 }, s, "2026-09-30", 21, true, summary);
     assert.deepEqual(last.map((r) => r.kind), ["month_digest"]);
-    assert.match(last[0].text.replace(/\u00a0/g, " "), /Итоги месяца — Сентябрь 2026[\s\S]*<b>8 973,68 ₽<\/b> за 2 смены · 2 200 чехлов/);
+    assert.match(last[0].text.replace(/\u00a0/g, " "), /Итоги месяца — Сентябрь 2026[\s\S]*<b>7 807,10 ₽<\/b> за 2 смены · 2 200 чехлов/);
     assert.equal(last[0].markup, undefined);
     assert.equal(pickReminders({ reminder_hour: 21 }, s, "2026-09-30", 21, true, summarizeMonth([], "2026-09-30", s)).length, 0, "без смен итогов нет");
     // Вечер перед рабочим днём с прогрессом месяца.
     const eve = pickReminder({ reminder_hour: 21 }, s, TODAY, 21, false, summarizeMonth(rows, TODAY, s));
-    assert.match(eve.text.replace(/\u00a0/g, " "), /Завтра рабочая смена: Вторник, 29 сентября, 08:00–19:00[\s\S]*уже 2 смены · <b>8 973,68 ₽<\/b>/);
+    assert.match(eve.text.replace(/\u00a0/g, " "), /Завтра рабочая смена: Вторник, 29 сентября, 08:00–19:00[\s\S]*уже 2 смены · <b>7 807,10 ₽<\/b>/);
   });
 
   test("handler: проверяет сервисный ключ и рассылает только включённым", async () => {
@@ -623,7 +623,7 @@ describe('основная клавиатура и восстановленны�
 });
 
 import { loadApp } from "./helpers/load-app.mjs";
-import { earnedNetLine, estimatedNetLine, settlement } from "../supabase/functions/_shared/mypay.ts";
+import { earnedNetLine, settlement } from "../supabase/functions/_shared/mypay.ts";
 
 test("Один набор смен в собранном PWA и обработчике Telegram", async t => {
   const settings = { ...DEFAULT_SETTINGS, schedule_start: "2026-09-01", user_id: USER };
@@ -643,16 +643,16 @@ test("Один набор смен в собранном PWA и обработч
     api.state.shifts[r.work_date] = shift;
   }
   api.renderAll();
-  assert.equal(text("monthTotal"), "5 181,75 ₽");
-  assert.equal(text("monthForecast"), "10 363,51 ₽");
-  assert.match(text("slipSummary"), /налог не рассчитан/);
+  assert.equal(text("monthTotal"), "4 508,12 ₽");
+  assert.equal(text("monthForecast"), "9 016,25 ₽");
+  assert.match(text("slipSummary"), /оценка при 13%/);
   const holiday = buildShift(USER,"2026-09-30",101,true,settings);
   holiday.total_pay += 100;
   rows.push(holiday);
   api.state.shifts[holiday.work_date] = api.makeShift(101,true,100);
   api.renderAll();
-  assert.equal(text("monthForecast"), "12 649,38 ₽");
-  assert.equal(text("monthTotal"), "5 181,75 ₽");
+  assert.equal(text("monthForecast"), "11 004,96 ₽");
+  assert.equal(text("monthTotal"), "4 508,12 ₽");
   assert.equal(api.paydayInfo().expected,3281.75);
   const extra = { slips: {} };
   const b = linkedBackend({settings:[settings],shifts:rows,user_app_data:[{user_id:USER,payload:extra}]});
@@ -683,7 +683,7 @@ test("Один набор смен в собранном PWA и обработч
       assert.match(response,/выходной/);
       assert.equal(r.base_pay,2415);
     }
-    if (r.is_holiday) assert.match(response,/премия 100 ₽/);
+    if (r.is_holiday) assert.match(response,/Премия учтена/);
   }
   assert.deepEqual(app.errors,[]);
 });
@@ -728,13 +728,13 @@ test("Граница месяца по Екатеринбургу, 15/16, нул
 
 test("НДФЛ: округление, пустой листок, ноль и неполные данные", () => {
   const clean = s => s.replaceAll("\u00a0"," ");
-  const estimate = "После НДФЛ (оценка при 13%): 84 918,96 ₽";
-  assert.equal(clean(estimatedNetLine(97608)),estimate);
+  const estimate = "После НДФЛ · оценка при 13%: 84 918,96 ₽";
+  assert.equal(clean(earnedNetLine(97608)),estimate);
   for (const slip of [undefined, {}, {gross:90000}, {withheld:1000}, {gross:90000,withheld:null}, {second:50000}])
     assert.equal(clean(earnedNetLine(97608,slip)),estimate);
   assert.match(clean(earnedNetLine(97608,{gross:90000,withheld:0})),/по листку.*90 000 ₽$/);
   assert.match(clean(earnedNetLine(97608,{gross:90000,withheld:7000})),/по листку.*83 000 ₽$/);
-  assert.equal(clean(earnedNetLine(97608,{net:0,gross:90000,withheld:0})),"На руки по листку за месяц: 0 ₽");
+  assert.equal(clean(earnedNetLine(97608,{net:0,gross:90000,withheld:0})),"На руки по листку: 0 ₽");
 });
 
 test("Декабрь и январь: сайт, /month и /forecast разделяют листок и оценку",async t=>{
@@ -748,10 +748,10 @@ test("Декабрь и январь: сайт, /month и /forecast раздел
   const app=loadApp({now:now.toISOString(),extra,settings:{scheduleStart:"2026-12-01"},
     shifts:Object.fromEntries(shifts.map(r=>[r.work_date,{cases:r.cases,base:r.base_pay,piece:r.piece_pay,total:r.total_pay,holiday:false}]))});
   t.after(()=>app.close());
-  assert.equal(app.text("homeMonthNet"),"На руки по листку за месяц: 81 000 ₽");
-  assert.equal(app.text("monthNet"),app.text("homeMonthNet"));
-  assert.equal(app.text("monthForecast"),"97 608 ₽");
-  assert.equal(app.text("forecastNet"),"После НДФЛ (оценка при 13%): 84 918,96 ₽");
+  assert.equal(app.text("homeIncomeLabel"),"На руки по листку");
+  assert.equal(app.text("homeMonthTotal"),"81 000 ₽");
+  assert.equal(app.text("monthForecast"),"84 918,96 ₽");
+  assert.match(app.text("slipSummary"),/25 000 ₽.*\n.*56 000 ₽/);
   const verify=async date=>{
     const bot=makeBot(backend,{now:date});
     for(const command of ["/month","/forecast"]){
@@ -760,21 +760,51 @@ test("Декабрь и январь: сайт, /month и /forecast раздел
       const earned=lines.findIndex(l=>/заработано:/i.test(l));
       const forecast=lines.findIndex(l=>/Прогноз месяца:|итог составит/.test(l));
       assert.ok(earned>=0 && forecast>earned);
-      assert.equal(lines[earned+1],app.text("monthNet"));
-      assert.equal(lines[forecast+1],app.text("forecastNet"));
+      assert.ok(lines[earned].includes(app.text("homeMonthTotal")));
+      assert.ok(lines[forecast].includes(app.text("homeForecast")));
+      assert.doesNotMatch(lines.join(" "),/97 608 ₽|До удержаний/);
+      assert.match(lines[forecast+1],/оценка при 13%/);
       assert.match(lines[forecast+2],/Год выплаты не определяем/);
     }
   };
   await verify(now);
   app.window.__testNow="2026-12-31T19:00:00Z";
   app.document.dispatchEvent(new app.window.Event("visibilitychange"));
-  assert.equal(app.text("homeMonthNet"),"После НДФЛ (оценка при 13%): 84 918,96 ₽");
-  assert.equal(app.text("homeMonthNet"),app.text("monthNet"));
+  assert.equal(app.text("homeMonthTotal"),"84 918,96 ₽");
+  assert.match(app.text("homeIncomeLabel"),/оценка при 13%/);
   await verify(new Date(app.window.__testNow));
   app.input("slip-gross",90000);
   app.input("slip-withheld",0);
   await app.$("saveSlip").onclick();
-  assert.match(app.text("monthNet"),/по листку.*90 000 ₽$/);
-  assert.equal(app.text("homeMonthNet"),app.text("monthNet"));
-  assert.match(app.text("forecastNet"),/оценка при 13%/);
+  assert.equal(app.text("monthTotal"),"90 000 ₽");
+  assert.equal(app.text("homeMonthTotal"),app.text("monthTotal"));
+  assert.match(app.text("forecastLabel"),/оценка при 13%/);
+});
+
+test("Итоги без начислений в карточках, календаре, истории и сообщениях", async t=>{
+  const settings={...DEFAULT_SETTINGS,user_id:USER,schedule_start:"2026-09-01"};
+  const row=buildShift(USER,TODAY,101,false,settings);
+  const original=structuredClone(row);
+  const backend=linkedBackend({settings:[settings],shifts:[row]});
+  const bot=makeBot(backend);
+  const clean=s=>s.replaceAll("\u00a0"," ");
+  for(const cmd of ["/today","/last","/month","/forecast","/calendar"]){
+    await send(bot,cmd);
+    const msg=clean(backend.lastText());
+    assert.match(msg,/2 254,82 ₽/,cmd);
+    assert.doesNotMatch(msg,/2 591,75 ₽|7 775,25 ₽|До удержаний|сделка 176,75/i);
+  }
+  assert.deepEqual(backend.db.shifts[0],original);
+  const app=loadApp({now:NOW.toISOString(),settings:{scheduleStart:settings.schedule_start},
+    shifts:{[TODAY]:{cases:101,holiday:false,base:2415,piece:176.75,total:2591.75,rate:1.75}}});
+  t.after(()=>app.close());
+  app.MyPay.openShiftModal(TODAY);
+  for(const id of ["homeMonthTotal","shiftTotal","monthTotal","modalTotal","selectedMoney","recordShift","avgShift"])
+    assert.equal(app.text(id),"2 254,82 ₽",id);
+  assert.equal(app.text("homeForecast"),"6 764,47 ₽");
+  for(const id of ["homeScreen","statsScreen","calendarScreen","shiftModal"])
+    assert.doesNotMatch(clean(app.$(id).innerHTML),/2 591,75 ₽|7 775,25 ₽|До НДФЛ|сделка 176,75/i);
+  assert.equal(JSON.parse(app.window.localStorage.myPayShifts)[TODAY].total,2591.75);
+  assert.equal(app.MyPay.monthForecast(),7775.25);
+  assert.equal(app.text("perCase"),"1,75 ₽");
 });

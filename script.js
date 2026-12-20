@@ -134,32 +134,29 @@
     const raw = row.is_holiday ? PAY.holidayBase : PAY.base;
     return { raw, district: round2(row.base_pay - raw - PAY.lunch) };
   }
+  var NET_ESTIMATE = "\u041F\u043E\u0441\u043B\u0435 \u041D\u0414\u0424\u041B \xB7 \u043E\u0446\u0435\u043D\u043A\u0430 \u043F\u0440\u0438 13%";
   function explainShift(row) {
-    if (![row.base_pay, row.piece_pay, row.total_pay, bonusOf(row)].every((v) => Number.isFinite(v) && v >= 0))
-      return "\u041D\u0435\u0434\u043E\u0441\u0442\u0430\u0442\u043E\u0447\u043D\u043E \u0434\u0430\u043D\u043D\u044B\u0445 \u0434\u043B\u044F \u0440\u0430\u0437\u0431\u0438\u0432\u043A\u0438. \u0414\u043E \u0443\u0434\u0435\u0440\u0436\u0430\u043D\u0438\u0439.";
-    const d = fixedDetails(row);
-    const fixed = d ? `\u0412\u044B\u0445\u043E\u0434 ${money(d.raw)} + \u043F\u0438\u0442\u0430\u043D\u0438\u0435 ${money(PAY.lunch)} + \u0440\u0430\u0439\u043E\u043D\u043D\u044B\u0439 \xD7${PAY.district} (\u0434\u043E\u043F\u043B\u0430\u0442\u0430 ${money(d.district)})` : `\u0424\u0438\u043A\u0441 ${money(row.base_pay)} (\u0441\u043E\u0441\u0442\u0430\u0432 \u043D\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u0435\u043D)`;
-    return `${fixed} + \u0441\u0434\u0435\u043B\u043A\u0430 ${money(row.piece_pay)} + \u043F\u0440\u0435\u043C\u0438\u044F ${money(bonusOf(row))}. \u0414\u043E \u0443\u0434\u0435\u0440\u0436\u0430\u043D\u0438\u0439.`;
+    return NET_ESTIMATE + (bonusOf(row) > 0 ? ". \u041F\u0440\u0435\u043C\u0438\u044F \u0443\u0447\u0442\u0435\u043D\u0430" : "");
   }
   var TAX_NOTE = "\u0414\u043B\u044F \u043E\u0446\u0435\u043D\u043A\u0438 \u0431\u0435\u0440\u0451\u043C 13% \u0441\u043E \u0432\u0441\u0435\u0439 \u0441\u0443\u043C\u043C\u044B \u0431\u0435\u0437 \u0432\u044B\u0447\u0435\u0442\u043E\u0432, \u0434\u0440\u0443\u0433\u0438\u0445 \u0443\u0434\u0435\u0440\u0436\u0430\u043D\u0438\u0439 \u0438 \u043F\u043E\u0432\u044B\u0448\u0435\u043D\u043D\u044B\u0445 \u0441\u0442\u0430\u0432\u043E\u043A. \u0413\u043E\u0434 \u0432\u044B\u043F\u043B\u0430\u0442\u044B \u043D\u0435 \u043E\u043F\u0440\u0435\u0434\u0435\u043B\u044F\u0435\u043C.";
   function slipAmount(slip, key) {
     const n = slip?.[key];
     return typeof n === "number" && Number.isFinite(n) && n >= 0 ? round2(n) : null;
   }
-  function slipNet(slip) {
+  function earnedNet(earned, slip) {
     const net = slipAmount(slip, "net");
-    if (net !== null) return `\u041D\u0430 \u0440\u0443\u043A\u0438 \u043F\u043E \u043B\u0438\u0441\u0442\u043A\u0443 \u0437\u0430 \u043C\u0435\u0441\u044F\u0446: ${money(net)}`;
+    if (net !== null) return { amount: net, label: "\u041D\u0430 \u0440\u0443\u043A\u0438 \u043F\u043E \u043B\u0438\u0441\u0442\u043A\u0443", actual: true };
     const gross = slipAmount(slip, "gross"), withheld = slipAmount(slip, "withheld");
     if (gross !== null && withheld !== null && gross >= withheld)
-      return `\u041D\u0430 \u0440\u0443\u043A\u0438 \u043F\u043E \u043B\u0438\u0441\u0442\u043A\u0443 \u0437\u0430 \u043C\u0435\u0441\u044F\u0446 (\u043D\u0430\u0447\u0438\u0441\u043B\u0435\u043D\u043E \u043C\u0438\u043D\u0443\u0441 \u0443\u0434\u0435\u0440\u0436\u0430\u043D\u0438\u044F): ${money(round2(gross - withheld))}`;
-    return null;
+      return { amount: round2(gross - withheld), label: "\u041D\u0430 \u0440\u0443\u043A\u0438 \u043F\u043E \u043B\u0438\u0441\u0442\u043A\u0443 (\u043D\u0430\u0447\u0438\u0441\u043B\u0435\u043D\u043E \u043C\u0438\u043D\u0443\u0441 \u0443\u0434\u0435\u0440\u0436\u0430\u043D\u0438\u044F)", actual: true };
+    return { amount: estimatedNet(earned), label: NET_ESTIMATE, actual: false };
   }
-  function earnedNetLine(earned, slip) {
-    return slipNet(slip) ?? estimatedNetLine(earned);
-  }
-  function estimatedNetLine(gross) {
+  function estimatedNet(gross) {
     const cents = Math.round(round2(gross) * 100);
-    return `\u041F\u043E\u0441\u043B\u0435 \u041D\u0414\u0424\u041B (\u043E\u0446\u0435\u043D\u043A\u0430 \u043F\u0440\u0438 13%): ${money(Math.round(cents * 87 / 100) / 100)}`;
+    return Math.round(cents * 87 / 100) / 100;
+  }
+  function netMoney(gross) {
+    return money(estimatedNet(gross));
   }
   function settlement(rows, today, slip = {}) {
     const known = (key) => slipAmount(slip, key);
@@ -172,17 +169,19 @@
     const net = known("net");
     const balance = advance == null ? null : round2((net ?? gross - (withheld ?? 0)) - advance);
     const second = known("second") ?? (balance == null ? null : Math.max(0, balance));
+    const actualAdvance = known("advance") !== null, actualSecond = known("second") !== null;
+    const displayAdvance = actualAdvance || advance === null ? advance : estimatedNet(advance);
+    const monthly = earnedNet(gross, slip);
+    const remainder = displayAdvance === null ? null : round2(monthly.amount - displayAdvance);
+    const displaySecond = actualSecond ? second : remainder === null ? null : Math.max(0, remainder);
     const amount = (v) => v == null ? "\u043D\u0443\u0436\u043D\u0430 \u0441\u0443\u043C\u043C\u0430 \u0430\u0432\u0430\u043D\u0441\u0430" : money(v);
+    const secondLabel = actualSecond ? "\u043F\u043E\u043B\u0443\u0447\u0435\u043D\u043E" : monthly.actual && actualAdvance ? "\u043E\u0441\u0442\u0430\u0442\u043E\u043A \u043F\u043E \u043B\u0438\u0441\u0442\u043A\u0443" : "\u043E\u0446\u0435\u043D\u043A\u0430 \u043F\u0440\u0438 13%";
     const text = [
-      `\u0414\u043E \u0443\u0434\u0435\u0440\u0436\u0430\u043D\u0438\u0439 (${known("gross") == null ? "\u0441\u043C\u0435\u043D\u044B" : "\u043B\u0438\u0441\u0442\u043E\u043A"}): ${money(gross)}`,
-      withheld == null ? "\u0423\u0434\u0435\u0440\u0436\u0430\u043D\u0438\u044F \u043D\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043D\u044B, \u0444\u0430\u043A\u0442\u0438\u0447\u0435\u0441\u043A\u0438\u0439 \u043D\u0430\u043B\u043E\u0433 \u043D\u0435 \u0440\u0430\u0441\u0441\u0447\u0438\u0442\u0430\u043D" : `\u041D\u0414\u0424\u041B \u0438 \u0434\u0440\u0443\u0433\u0438\u0435 \u0443\u0434\u0435\u0440\u0436\u0430\u043D\u0438\u044F: ${money(withheld)}`,
-      `\u0410\u0432\u0430\u043D\u0441 (${known("advance") == null ? "\u043E\u0446\u0435\u043D\u043A\u0430" : "\u0444\u0430\u043A\u0442"}): ${amount(advance)}`,
-      `\u0412\u0442\u043E\u0440\u0430\u044F \u0432\u044B\u043F\u043B\u0430\u0442\u0430 (${known("second") == null ? "\u043E\u0436\u0438\u0434\u0430\u0435\u0442\u0441\u044F" : "\u0444\u0430\u043A\u0442"}): ${amount(second)}`,
-      slipNet(slip) ?? "\u041D\u0430 \u0440\u0443\u043A\u0438 \u043F\u043E \u043B\u0438\u0441\u0442\u043A\u0443: \u043D\u0435\u0442 \u0434\u0430\u043D\u043D\u044B\u0445",
-      ...known("second") != null && balance != null && known("second") !== balance && (net != null || withheld != null) ? [`\u0420\u0430\u0437\u043D\u0438\u0446\u0430 \u0432\u0442\u043E\u0440\u043E\u0439 \u0432\u044B\u043F\u043B\u0430\u0442\u044B \u0441 \u0440\u0430\u0441\u0447\u0451\u0442\u043E\u043C: ${money(round2(second - balance))}`] : [],
-      ...balance != null && balance < 0 ? ["\u0410\u0432\u0430\u043D\u0441 \u043F\u0440\u0435\u0432\u044B\u0448\u0430\u0435\u0442 \u0440\u0430\u0441\u0447\u0451\u0442\u043D\u0443\u044E \u0441\u0443\u043C\u043C\u0443"] : []
+      `\u0410\u0432\u0430\u043D\u0441 (${actualAdvance ? "\u043F\u043E\u043B\u0443\u0447\u0435\u043D\u043E" : "\u043E\u0446\u0435\u043D\u043A\u0430 \u043F\u0440\u0438 13%"}): ${amount(displayAdvance)}`,
+      `\u0412\u0442\u043E\u0440\u0430\u044F \u0432\u044B\u043F\u043B\u0430\u0442\u0430 (${secondLabel}): ${amount(displaySecond)}`,
+      ...remainder != null && remainder < 0 ? ["\u0410\u0432\u0430\u043D\u0441 \u043F\u0440\u0435\u0432\u044B\u0448\u0430\u0435\u0442 \u0440\u0430\u0441\u0447\u0451\u0442\u043D\u0443\u044E \u0441\u0443\u043C\u043C\u0443"] : []
     ].join("\n");
-    return { advance, second, text, actualAdvance: known("advance") != null, actualSecond: known("second") != null };
+    return { advance, second, text, actualAdvance, actualSecond, displayAdvance, displaySecond, secondLabel };
   }
 
   // src/app/utils.js
@@ -684,6 +683,8 @@
       date: next.date,
       days,
       actual: advance ? info.actualAdvance : info.actualSecond,
+      display: advance ? info.displayAdvance : info.displaySecond,
+      label: advance ? info.actualAdvance ? "\u043F\u043E\u043B\u0443\u0447\u0435\u043D\u043E" : "\u043E\u0446\u0435\u043D\u043A\u0430 \u043F\u0440\u0438 13%" : info.secondLabel,
       expected: advance ? info.advance : info.second
     };
   }
@@ -699,7 +700,7 @@
     }
     const label = p.type === "advance" ? "\u0430\u0432\u0430\u043D\u0441\u0430" : "\u0437\u0430\u0440\u043F\u043B\u0430\u0442\u044B";
     $("paydayTitle").textContent = p.actual ? "\u0412\u044B\u043F\u043B\u0430\u0442\u0430 \u0432\u043D\u0435\u0441\u0435\u043D\u0430 \u0432 \u043B\u0438\u0441\u0442\u043E\u043A" : p.days === 0 ? `\u0421\u0435\u0433\u043E\u0434\u043D\u044F \u0434\u0435\u043D\u044C ${label} \u{1F389}` : `\u0414\u043E ${label} ${p.days} ${plural(p.days, "\u0434\u0435\u043D\u044C", "\u0434\u043D\u044F", "\u0434\u043D\u0435\u0439")}`;
-    $("paydayMeta").textContent = `${dateText(p.date, { day: "numeric", month: "long" })}${p.expected == null ? " \xB7 \u0443\u0442\u043E\u0447\u043D\u0438\u0442\u0435 \u0430\u0432\u0430\u043D\u0441" : ` \xB7 ${p.actual ? "\u0444\u0430\u043A\u0442" : "\u043E\u0446\u0435\u043D\u043A\u0430"} ${money2(p.expected)}`}`;
+    $("paydayMeta").textContent = `${dateText(p.date, { day: "numeric", month: "long" })}${p.display == null ? " \xB7 \u0443\u0442\u043E\u0447\u043D\u0438\u0442\u0435 \u0430\u0432\u0430\u043D\u0441" : ` \xB7 ${p.label} ${money2(p.display)}`}`;
   }
   function openPaydayModal() {
     const p = state.extra.payday || {};
@@ -720,16 +721,14 @@
   function renderStats() {
     renderSlip();
     const a = analyticsForMonth(), es = a.es;
-    const bs = es.reduce((x, v) => x + num2(v.base), 0), ps = es.reduce((x, v) => x + num2(v.piece), 0);
     $("statsMonth").textContent = dateText(state.calendarDate, { month: "long", year: "numeric" }).replace(" \u0433.", "");
     $("statsMonth").onclick = goToCurrentMonth;
-    $("monthTotal").textContent = money2(a.sum);
-    $("monthNet").textContent = earnedNetLine(a.sum, state.extra.slips?.[monthPrefix(state.calendarDate).slice(0, 7)]);
+    const income = earnedNet(a.sum, state.extra.slips?.[monthPrefix(state.calendarDate).slice(0, 7)]);
+    $("monthTotal").textContent = money2(income.amount);
+    $("monthNetLabel").textContent = income.label;
     $("monthShiftsLabel").textContent = `${integer(es.length)} ${plural(es.length, "\u0441\u043C\u0435\u043D\u0430", "\u0441\u043C\u0435\u043D\u044B", "\u0441\u043C\u0435\u043D")}`;
     $("monthCasesLabel").textContent = `${integer(a.cases)} ${plural(a.cases, "\u0447\u0435\u0445\u043E\u043B", "\u0447\u0435\u0445\u043B\u0430", "\u0447\u0435\u0445\u043B\u043E\u0432")}`;
-    $("avgShift").textContent = money2(a.avg);
-    $("monthPiece").textContent = money2(ps);
-    $("monthBase").textContent = money2(bs);
+    $("avgShift").textContent = netMoney(a.avg);
     $("avgCases").textContent = integer(es.length ? Math.round(a.cases / es.length) : 0);
     const list = $("historyList");
     if (!es.length) {
@@ -740,9 +739,9 @@
     <div class="history-item">
       <button type="button" class="history-left" data-open-shift="${v.k}" aria-label="\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u0441\u043C\u0435\u043D\u0443">
         <b>${dateText(fromKey(v.k), { weekday: "short", day: "numeric", month: "long" })}</b>
-        <small>${integer(v.cases)} ${plural(v.cases, "\u0447\u0435\u0445\u043E\u043B", "\u0447\u0435\u0445\u043B\u0430", "\u0447\u0435\u0445\u043B\u043E\u0432")} \xB7 \u0441\u0434\u0435\u043B\u043A\u0430 ${money2(v.piece)}${v.holiday ? " \xB7 \u043F\u0440\u0430\u0437\u0434\u043D\u0438\u043A" : ""}</small>
+        <small>${integer(v.cases)} ${plural(v.cases, "\u0447\u0435\u0445\u043E\u043B", "\u0447\u0435\u0445\u043B\u0430", "\u0447\u0435\u0445\u043B\u043E\u0432")}${v.holiday ? " \xB7 \u043F\u0440\u0430\u0437\u0434\u043D\u0438\u043A" : ""}</small>
       </button>
-      <div class="history-right"><b class="num">${money2(v.total)}</b><small>${v.holiday ? "\u041F\u0440\u0430\u0437\u0434\u043D\u0438\u0447\u043D\u0430\u044F" : "\u041E\u0431\u044B\u0447\u043D\u0430\u044F"}</small></div>
+      <div class="history-right"><b class="num">${netMoney(v.total)}</b><small>${v.holiday ? "\u041F\u0440\u0430\u0437\u0434\u043D\u0438\u0447\u043D\u0430\u044F" : "\u041E\u0431\u044B\u0447\u043D\u0430\u044F"}</small></div>
       <button type="button" class="history-delete" data-delete-shift="${v.k}" aria-label="\u0423\u0434\u0430\u043B\u0438\u0442\u044C \u0441\u043C\u0435\u043D\u0443">${icon("i-trash")}</button>
     </div>`).join("");
     list.querySelectorAll("[data-delete-shift]").forEach((b) => b.onclick = async () => {
@@ -755,10 +754,9 @@
   }
   function renderInsights() {
     const forecast = monthForecast(state.calendarDate);
-    $("monthForecast").textContent = forecast === null ? "\u041F\u043E\u0441\u043B\u0435 \u043F\u0435\u0440\u0432\u043E\u0439 \u0441\u043C\u0435\u043D\u044B" : money2(forecast);
-    $("forecastNet").textContent = forecast === null ? "" : estimatedNetLine(forecast);
-    const slip = state.extra.slips?.[monthPrefix(state.calendarDate).slice(0, 7)];
-    $("statsTaxNote").textContent = forecast !== null || slipNet(slip) === null ? TAX_NOTE : "";
+    $("monthForecast").textContent = forecast === null ? "\u041F\u043E\u0441\u043B\u0435 \u043F\u0435\u0440\u0432\u043E\u0439 \u0441\u043C\u0435\u043D\u044B" : netMoney(forecast);
+    $("forecastLabel").textContent = forecast === null ? "" : NET_ESTIMATE;
+    $("statsTaxNote").textContent = TAX_NOTE;
     const a = analyticsForMonth();
     if (!a.es.length) {
       $("recordShift").textContent = money2(0);
@@ -769,15 +767,15 @@
       $("earningsChart").innerHTML = '<div class="chart-empty">\u0417\u0434\u0435\u0441\u044C \u043F\u043E\u044F\u0432\u0438\u0442\u0441\u044F \u0433\u0440\u0430\u0444\u0438\u043A \u043F\u043E\u0441\u043B\u0435 \u043F\u0435\u0440\u0432\u043E\u0439 \u0441\u043C\u0435\u043D\u044B</div>';
       return;
     }
-    $("recordShift").textContent = money2(a.best?.total || 0);
+    $("recordShift").textContent = netMoney(a.best?.total || 0);
     $("shiftStreak").textContent = String(a.bestStreak);
     $("recordCases").textContent = integer(a.cases);
     $("bestDay").textContent = a.best ? dateText(fromKey(a.best.k), { day: "numeric", month: "short" }) : "\u2014";
-    $("bestShiftBadge").textContent = a.best ? `\u041B\u0443\u0447\u0448\u0430\u044F ${money2(a.best.total)}` : "\u2014";
+    $("bestShiftBadge").textContent = a.best ? `\u041B\u0443\u0447\u0448\u0430\u044F ${netMoney(a.best.total)}` : "\u2014";
     const last = a.es.slice(-12), vals = last.map((v) => num2(v.total)), max = Math.max(...vals, 1), min = Math.min(...vals);
     $("earningsChart").innerHTML = last.map((v) => {
       const h = max > min ? Math.round(40 + (num2(v.total) - min) / (max - min) * 70) : 90;
-      return `<div class="bar-col"><div class="bar-value">${moneyShort(v.total)}</div><div class="bar${a.best && v.k === a.best.k ? " best" : ""}" style="height:${h}px" title="${dateText(fromKey(v.k), { day: "numeric", month: "long" })}: ${money2(v.total)}"></div><small>${fromKey(v.k).getDate()}</small></div>`;
+      return `<div class="bar-col"><div class="bar-value">${moneyShort(estimatedNet(v.total))}</div><div class="bar${a.best && v.k === a.best.k ? " best" : ""}" style="height:${h}px" title="${dateText(fromKey(v.k), { day: "numeric", month: "long" })}: ${netMoney(v.total)}"></div><small>${fromKey(v.k).getDate()}</small></div>`;
     }).join("");
   }
   async function clearMonth() {
@@ -900,7 +898,7 @@
         b.setAttribute("aria-selected", "true");
       }
       b.textContent = n;
-      b.setAttribute("aria-label", `${dateText(x, { day: "numeric", month: "long" })}${s ? ", \u0441\u043C\u0435\u043D\u0430 " + money2(s.total) : greetingWorkDay(x) ? ", \u0440\u0430\u0431\u043E\u0447\u0438\u0439 \u0434\u0435\u043D\u044C" : ", \u0432\u044B\u0445\u043E\u0434\u043D\u043E\u0439"}`);
+      b.setAttribute("aria-label", `${dateText(x, { day: "numeric", month: "long" })}${s ? ", " + NET_ESTIMATE + " " + netMoney(s.total) : greetingWorkDay(x) ? ", \u0440\u0430\u0431\u043E\u0447\u0438\u0439 \u0434\u0435\u043D\u044C" : ", \u0432\u044B\u0445\u043E\u0434\u043D\u043E\u0439"}`);
       if (s) {
         const i = document.createElement("i");
         i.className = "tiny";
@@ -920,6 +918,7 @@
     $("selectedDate").textContent = dateText(d, { weekday: "long", day: "numeric", month: "long" });
     const parts = [];
     if (s) {
+      parts.push(NET_ESTIMATE);
       if (!isWork(d)) parts.push("\u041F\u043E \u0433\u0440\u0430\u0444\u0438\u043A\u0443 \u0432\u044B\u0445\u043E\u0434\u043D\u043E\u0439");
       if (k > todayKey()) parts.push("\u0412 \u043F\u0440\u043E\u0433\u043D\u043E\u0437\u0435");
       parts.push(s.holiday ? "\u041F\u0440\u0430\u0437\u0434\u043D\u0438\u0447\u043D\u0430\u044F \u0441\u043C\u0435\u043D\u0430" : "\u0421\u043C\u0435\u043D\u0430 \u0432\u043D\u0435\u0441\u0435\u043D\u0430");
@@ -928,7 +927,7 @@
     } else parts.push(greetingWorkDay(d) ? "\u0420\u0430\u0431\u043E\u0447\u0438\u0439 \u0434\u0435\u043D\u044C" : "\u0412\u044B\u0445\u043E\u0434\u043D\u043E\u0439");
     $("calendarWorkday").value = state.extra.workdayOverrides[k] === true ? "work" : state.extra.workdayOverrides[k] === false ? "off" : "auto";
     $("selectedStatus").textContent = parts.join(" \xB7 ");
-    $("selectedMoney").textContent = s ? money2(s.total) : "\u2014";
+    $("selectedMoney").textContent = s ? netMoney(s.total) : "\u2014";
     $("editSelectedBtn").querySelector("span").textContent = s ? "\u0418\u0437\u043C\u0435\u043D\u0438\u0442\u044C \u0441\u043C\u0435\u043D\u0443" : "\u0412\u043D\u0435\u0441\u0442\u0438 \u0441\u043C\u0435\u043D\u0443";
   }
   function selectCalendarDate(k) {
@@ -984,8 +983,8 @@
       return;
     }
     const sum = shift.total;
-    $("modalTotal").textContent = money2(sum);
-    $("modalHourly").textContent = hours ? `\u2248 ${money2(sum / hours)} \u0432 \u0447\u0430\u0441` : "\u0423\u043A\u0430\u0436\u0438 \u0447\u0430\u0441\u044B, \u0447\u0442\u043E\u0431\u044B \u0443\u0432\u0438\u0434\u0435\u0442\u044C \u0434\u043E\u0445\u043E\u0434 \u0432 \u0447\u0430\u0441";
+    $("modalTotal").textContent = netMoney(sum);
+    $("modalHourly").textContent = hours ? `\u2248 ${money2(sum / hours)} \u0432 \u0447\u0430\u0441 \u043F\u043E \u0442\u0430\u0440\u0438\u0444\u0443` : "\u0423\u043A\u0430\u0436\u0438 \u0447\u0430\u0441\u044B, \u0447\u0442\u043E\u0431\u044B \u0443\u0432\u0438\u0434\u0435\u0442\u044C \u0434\u043E\u0445\u043E\u0434 \u0432 \u0447\u0430\u0441";
   }
   async function saveModal() {
     const k = state.modalDate;
@@ -1018,7 +1017,7 @@
     const s = state.shifts[k];
     if (!s) return false;
     if (confirmFirst) {
-      const ok = await confirmAction({ title: "\u0423\u0434\u0430\u043B\u0438\u0442\u044C \u0441\u043C\u0435\u043D\u0443?", text: `${dateText(fromKey(k), { day: "numeric", month: "long" })} \xB7 ${money2(s.total)}. \u0423\u0434\u0430\u043B\u0451\u043D\u043D\u0443\u044E \u0441\u043C\u0435\u043D\u0443 \u043C\u043E\u0436\u043D\u043E \u0432\u0435\u0440\u043D\u0443\u0442\u044C \u0432 \u0440\u0430\u0437\u0434\u0435\u043B\u0435 \xAB\u0415\u0449\u0451\xBB.` });
+      const ok = await confirmAction({ title: "\u0423\u0434\u0430\u043B\u0438\u0442\u044C \u0441\u043C\u0435\u043D\u0443?", text: `${dateText(fromKey(k), { day: "numeric", month: "long" })} \xB7 ${netMoney(s.total)}. \u0423\u0434\u0430\u043B\u0451\u043D\u043D\u0443\u044E \u0441\u043C\u0435\u043D\u0443 \u043C\u043E\u0436\u043D\u043E \u0432\u0435\u0440\u043D\u0443\u0442\u044C \u0432 \u0440\u0430\u0437\u0434\u0435\u043B\u0435 \xAB\u0415\u0449\u0451\xBB.` });
       if (!ok) return false;
     }
     const meta = state.extra.shiftMeta?.[k] || null;
@@ -1072,7 +1071,7 @@
     const u = state.extra.undo, b = $("undoDeleteBtn");
     if (!b) return;
     b.classList.toggle("hidden", !u?.shift);
-    if (u?.shift) $("undoDeleteMeta").textContent = `${dateText(fromKey(u.date), { day: "numeric", month: "long" })} \xB7 ${money2(u.shift.total)}`;
+    if (u?.shift) $("undoDeleteMeta").textContent = `${dateText(fromKey(u.date), { day: "numeric", month: "long" })} \xB7 ${netMoney(u.shift.total)}`;
   }
   function saveCalendarWorkday() {
     const value = $("calendarWorkday").value;
@@ -1109,18 +1108,12 @@
     const savedShift = state.shifts[todayKey()];
     const preview = makeShift(cases, holiday, savedShift ? void 0 : state.extra.shiftMeta?.[todayKey()]?.bonus, savedShift);
     const shift = preview || savedShift;
-    const { base: b, piece: p } = shift, bonus = bonusFor(shift);
     $("holidayInput").disabled = !!savedShift;
     $("earningsCaption").textContent = !preview ? "\u041D\u0435\u0442 \u0442\u0430\u0440\u0438\u0444\u0430 \xB7 \u0441\u043E\u0445\u0440\u0430\u043D\u0435\u043D\u043E" : savedShift && !state.homeDirty ? "\u0412\u043D\u0435\u0441\u0435\u043D\u043E \u0437\u0430 \u0441\u043C\u0435\u043D\u0443" : "\u041F\u0440\u0435\u0434\u0432\u0430\u0440\u0438\u0442\u0435\u043B\u044C\u043D\u043E \xB7 \u043D\u0435 \u0441\u043E\u0445\u0440\u0430\u043D\u0435\u043D\u043E";
-    $("shiftTotal").textContent = money2(shift.total);
+    $("shiftTotal").textContent = netMoney(shift.total);
     $("shiftDetails").textContent = details(shift);
     $("casesInput").style.width = Math.max(1, String(cases).length) + "ch";
     $("casesInput").style.fontSize = String(cases).length > 5 ? "22px" : "";
-    $("homeBonus").textContent = money2(bonus);
-    $("homeBonusRow").classList.toggle("hidden", !bonus);
-    $("homeBase").textContent = money2(b);
-    $("homeBaseLabel").textContent = "\u0424\u0438\u043A\u0441 \u0441 \u0434\u043E\u043F\u043B\u0430\u0442\u0430\u043C\u0438";
-    $("homePiece").textContent = money2(p);
     $("holidayChip").classList.toggle("hidden", !holiday);
     $("perCase").textContent = shift.rate == null ? "\u2014" : money2(shift.rate);
     $("perThousand").textContent = shift.rate == null ? "\u2014" : money2(shift.rate * 1e3);
@@ -1130,21 +1123,25 @@
     badge.textContent = work ? "\u0420\u0430\u0431\u043E\u0442\u0430" : savedShift ? "\u0412\u044B\u0445\u043E\u0434\u043D\u043E\u0439 \xB7 \u0441\u043C\u0435\u043D\u0430 \u0432\u043D\u0435\u0441\u0435\u043D\u0430" : "\u0412\u044B\u0445\u043E\u0434\u043D\u043E\u0439";
     badge.classList.toggle("is-work", work);
     const saved = state.shifts[todayKey()];
-    $("saveNote").textContent = state.homeDirty ? "\u0415\u0441\u0442\u044C \u043D\u0435\u0441\u043E\u0445\u0440\u0430\u043D\u0451\u043D\u043D\u044B\u0435 \u0438\u0437\u043C\u0435\u043D\u0435\u043D\u0438\u044F" : saved ? `\u0421\u043C\u0435\u043D\u0430 \u0437\u0430 \u0441\u0435\u0433\u043E\u0434\u043D\u044F \u0441\u043E\u0445\u0440\u0430\u043D\u0435\u043D\u0430: ${money2(saved.total)}` : "";
+    $("saveNote").textContent = state.homeDirty ? "\u0415\u0441\u0442\u044C \u043D\u0435\u0441\u043E\u0445\u0440\u0430\u043D\u0451\u043D\u043D\u044B\u0435 \u0438\u0437\u043C\u0435\u043D\u0435\u043D\u0438\u044F" : saved ? `\u0421\u043C\u0435\u043D\u0430 \u0437\u0430 \u0441\u0435\u0433\u043E\u0434\u043D\u044F \u0441\u043E\u0445\u0440\u0430\u043D\u0435\u043D\u0430: ${netMoney(saved.total)}` : "";
     updateNextShiftCard();
     updateHomeDashboard();
   }
   function updateHomeDashboard() {
-    const es = earnedEntries(workNow()), sum = monthSum(es), cases = es.reduce((a, v) => a + num2(v.cases), 0);
-    $("homeMonthTotal").textContent = money2(sum);
-    const slip = state.extra.slips?.[monthPrefix().slice(0, 7)];
-    $("homeMonthNet").textContent = earnedNetLine(sum, slip);
-    $("homeTaxNote").textContent = slipNet(slip) === null ? TAX_NOTE : "";
+    const now = workNow();
+    const es = earnedEntries(now), sum = monthSum(es), cases = es.reduce((a, v) => a + num2(v.cases), 0);
+    const income = earnedNet(sum, state.extra.slips?.[monthPrefix(now).slice(0, 7)]);
+    const forecast = monthForecast(now);
+    $("homeIncomeLabel").textContent = income.label;
+    $("homeMonthTotal").textContent = money2(income.amount);
+    $("homeForecast").textContent = forecast === null ? "\u041F\u043E\u0441\u043B\u0435 \u043F\u0435\u0440\u0432\u043E\u0439 \u0441\u043C\u0435\u043D\u044B" : netMoney(forecast);
+    $("homeForecastLabel").textContent = forecast === null ? "" : NET_ESTIMATE;
+    $("homeTaxNote").textContent = TAX_NOTE;
     $("homeMonthShifts").textContent = integer(es.length);
     $("homeMonthShiftsUnit").textContent = plural(es.length, "\u0441\u043C\u0435\u043D\u0430", "\u0441\u043C\u0435\u043D\u044B", "\u0441\u043C\u0435\u043D");
     $("homeMonthName").textContent = dateText(workNow(), { month: "long" });
     $("homeMonthCases").textContent = integer(cases);
-    $("homeAvgShift").textContent = money2(es.length ? sum / es.length : 0);
+    $("homeAvgShift").textContent = netMoney(es.length ? sum / es.length : 0);
   }
   function updateNextShiftCard() {
     const card = $("nextShiftCard"), kicker = $("nextShiftKicker"), progress = $("shiftProgress");

@@ -27,8 +27,8 @@ test('all 143 approved reactions survive the actual save handler and Telegram HT
       assert.equal(payload.parse_mode,'HTML');
       assert.equal(blocks.length,3);
       assert.equal(blocks[0], count === 499 && repeat === 0 ? '✅ Смена сохранена!' : '✅ Информация обновлена!');
-      assert.match(blocks[1].split("\n")[1], /Выход .*питание .*доплата .*сделка .*премия .*До удержаний/);
-      assert.equal(blocks[1].split("\n")[0],`💰 Заработано: ${money(2415 + Math.round(count * 170) / 100)}`);
+      assert.match(blocks[1].split("\n")[1], /После НДФЛ · оценка при 13%/);
+      assert.equal(blocks[1].split("\n")[0],`💰 Заработано: ${money(Math.round((241500 + count * 170) * 87 / 100) / 100)}`);
       assert.equal(blocks[2],`«${text}»`);
       const parsed = new dom.window.DOMParser().parseFromString(blocks[2],'text/html');
       assert.equal(parsed.body.textContent,`«${text}»`);

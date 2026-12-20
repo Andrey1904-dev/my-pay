@@ -16,13 +16,12 @@ import {
   integer,
   isWorkDay,
   minutesInTz,
-  money,
   monthNameRu,
   monthRange,
   normalizeSettings,
   correctLegacyShift,
   plural,
-  summarizeMonth,
+  summarizeMonth, NET_ESTIMATE, netMoney,
   type FetchLike,
   type MonthSummary,
   type Settings,
@@ -130,7 +129,7 @@ export function pickReminders(
     if (isWorkDay(tomorrow, settings)) {
       const lines = [`🔔 Завтра рабочая смена: ${formatDateRu(tomorrow)}, 08:00–19:00. Хорошего отдыха!`];
       if (summary && summary.shifts > 0 && tomorrow.slice(0, 7) === today.slice(0, 7)) {
-        lines.push(`📊 В этом месяце уже ${summary.shifts} ${plural(summary.shifts, "смена", "смены", "смен")} · <b>${money(summary.total)}</b>`);
+        lines.push(`📊 В этом месяце уже ${summary.shifts} ${plural(summary.shifts, "смена", "смены", "смен")} · <b>${netMoney(summary.total)}</b> · ${NET_ESTIMATE}`);
       }
       out.push({ kind: "tomorrow", text: lines.join("\n") });
     }
@@ -157,10 +156,11 @@ export function digestText(s: MonthSummary, today: string): string {
   const lines = [
     `🏁 <b>Итоги месяца — ${monthNameRu(today)}</b>`,
     "",
-    `💰 <b>${money(s.total)}</b> за ${s.shifts} ${plural(s.shifts, "смену", "смены", "смен")} · ${integer(s.cases)} ${plural(s.cases, "чехол", "чехла", "чехлов")}`,
-    `📈 Средняя смена: ${money(s.avg)}`,
+    `💰 <b>${netMoney(s.total)}</b> за ${s.shifts} ${plural(s.shifts, "смену", "смены", "смен")} · ${integer(s.cases)} ${plural(s.cases, "чехол", "чехла", "чехлов")}`,
+    NET_ESTIMATE,
+    `📈 Средняя смена: ${netMoney(s.avg)}`,
   ];
-  if (s.best) lines.push(`🏆 Лучшая: ${money(s.best.total_pay)} (${formatDateRu(s.best.work_date, { day: "numeric", month: "long" })})`);
+  if (s.best) lines.push(`🏆 Лучшая: ${netMoney(s.best.total_pay)} (${formatDateRu(s.best.work_date, { day: "numeric", month: "long" })})`);
   lines.push("", "Завтра начинается новый месяц — удачи! 💪");
   return lines.join("\n");
 }

@@ -526,14 +526,9 @@ function fixedDetails(row: ShiftRow) {
   return { raw, district: round2(row.base_pay - raw - PAY.lunch) };
 }
 
+export const NET_ESTIMATE = "После НДФЛ · оценка при 13%";
 export function explainShift(row: ShiftRow) {
-  if (![row.base_pay, row.piece_pay, row.total_pay, bonusOf(row)].every(v => Number.isFinite(v) && v >= 0))
-    return "Недостаточно данных для разбивки. До удержаний.";
-  const d = fixedDetails(row);
-  const fixed = d
-    ? `Выход ${money(d.raw)} + питание ${money(PAY.lunch)} + районный ×${PAY.district} (доплата ${money(d.district)})`
-    : `Фикс ${money(row.base_pay)} (состав неизвестен)`;
-  return `${fixed} + сделка ${money(row.piece_pay)} + премия ${money(bonusOf(row))}. До удержаний.`;
+  return NET_ESTIMATE + (bonusOf(row) > 0 ? ". Премия учтена" : "");
 }
 
 export type Slip = Partial<Record<"gross" | "withheld" | "advance" | "net" | "second", number>>;
@@ -544,23 +539,28 @@ function slipAmount(slip: Slip | undefined, key: keyof Slip) {
   return typeof n === "number" && Number.isFinite(n) && n >= 0 ? round2(n) : null;
 }
 
-export function slipNet(slip?: Slip) {
+export function earnedNet(earned: number, slip?: Slip) {
   const net = slipAmount(slip, "net");
-  if (net !== null) return `На руки по листку за месяц: ${money(net)}`;
+  if (net !== null) return { amount: net, label: "На руки по листку", actual: true };
   const gross = slipAmount(slip, "gross"), withheld = slipAmount(slip, "withheld");
   if (gross !== null && withheld !== null && gross >= withheld)
-    return `На руки по листку за месяц (начислено минус удержания): ${money(round2(gross - withheld))}`;
-  return null;
+    return { amount: round2(gross - withheld), label: "На руки по листку (начислено минус удержания)", actual: true };
+  return { amount: estimatedNet(earned), label: NET_ESTIMATE, actual: false };
 }
 
 export function earnedNetLine(earned: number, slip?: Slip) {
-  return slipNet(slip) ?? estimatedNetLine(earned);
+  const { amount, label } = earnedNet(earned, slip);
+  return `${label}: ${money(amount)}`;
 }
 
 // A scenario for this displayed amount only. Never apply a payslip to a forecast.
-export function estimatedNetLine(gross: number) {
+export function estimatedNet(gross: number) {
   const cents = Math.round(round2(gross) * 100);
-  return `После НДФЛ (оценка при 13%): ${money(Math.round(cents * 87 / 100) / 100)}`;
+  return Math.round(cents * 87 / 100) / 100;
+}
+
+export function netMoney(gross: number) {
+  return money(estimatedNet(gross));
 }
 
 export function settlement(rows: ShiftRow[], today: string, slip: Slip = {}) {
@@ -574,16 +574,19 @@ export function settlement(rows: ShiftRow[], today: string, slip: Slip = {}) {
   const net = known("net");
   const balance = advance == null ? null : round2((net ?? (gross - (withheld ?? 0))) - advance);
   const second = known("second") ?? (balance == null ? null : Math.max(0, balance));
+  // Keep the original settlement model intact. Only estimated payments
+  // are converted for presentation. Actual receipts are already take-home.
+  const actualAdvance = known("advance") !== null, actualSecond = known("second") !== null;
+  const displayAdvance = actualAdvance || advance === null ? advance : estimatedNet(advance);
+  const monthly = earnedNet(gross, slip);
+  const remainder = displayAdvance === null ? null : round2(monthly.amount - displayAdvance);
+  const displaySecond = actualSecond ? second : remainder === null ? null : Math.max(0, remainder);
   const amount = (v: number | null) => v == null ? "нужна сумма аванса" : money(v);
+  const secondLabel = actualSecond ? "получено" : monthly.actual && actualAdvance ? "остаток по листку" : "оценка при 13%";
   const text = [
-    `До удержаний (${known("gross") == null ? "смены" : "листок"}): ${money(gross)}`,
-    withheld == null ? "Удержания неизвестны, фактический налог не рассчитан" : `НДФЛ и другие удержания: ${money(withheld)}`,
-    `Аванс (${known("advance") == null ? "оценка" : "факт"}): ${amount(advance)}`,
-    `Вторая выплата (${known("second") == null ? "ожидается" : "факт"}): ${amount(second)}`,
-    slipNet(slip) ?? "На руки по листку: нет данных",
-    ...(known("second") != null && balance != null && known("second") !== balance && (net != null || withheld != null)
-      ? [`Разница второй выплаты с расчётом: ${money(round2(second! - balance))}`] : []),
-    ...(balance != null && balance < 0 ? ["Аванс превышает расчётную сумму"] : []),
+    `Аванс (${actualAdvance ? "получено" : "оценка при 13%"}): ${amount(displayAdvance)}`,
+    `Вторая выплата (${secondLabel}): ${amount(displaySecond)}`,
+    ...(remainder != null && remainder < 0 ? ["Аванс превышает расчётную сумму"] : []),
   ].join("\n");
-  return { advance, second, text, actualAdvance: known("advance") != null, actualSecond: known("second") != null };
+  return { advance, second, text, actualAdvance, actualSecond, displayAdvance, displaySecond, secondLabel };
 }

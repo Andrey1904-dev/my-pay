@@ -1,6 +1,6 @@
 import { renderGreeting, greetingWorkDay } from './greeting.js';
 import { accountId } from './cloud.js';
-import { earnedNetLine, slipNet, TAX_NOTE } from "../../supabase/functions/_shared/mypay.ts";
+import { earnedNet, netMoney, NET_ESTIMATE, TAX_NOTE } from "../../supabase/functions/_shared/mypay.ts";
 import { workNow, monthPrefix } from './utils.js';
 // Главный экран и сводка месяца.
 import { updateProfileUI } from './profile.js';
@@ -10,7 +10,7 @@ import { renderPaydayStrip } from './payday.js';
 import { renderTemplates } from './templates.js';
 import { $, dateText, integer, money, num, pad2, plural, todayKey } from './utils.js';
 import { WORK_END_MIN, WORK_START_MIN, save, state } from './state.js';
-import { bonusFor, details, makeShift, earnedEntries, isWork, monthSum } from './pay.js';
+import { details, makeShift, earnedEntries, isWork, monthForecast, monthSum } from './pay.js';
 import { cloudSaveShift } from './cloud.js';
 import { showToast } from './dialogs.js';
 
@@ -33,19 +33,13 @@ export function updateHome() {
   const savedShift = state.shifts[todayKey()];
   const preview = makeShift(cases, holiday, savedShift ? undefined : state.extra.shiftMeta?.[todayKey()]?.bonus, savedShift);
   const shift = preview || savedShift;
-  const { base: b, piece: p } = shift, bonus = bonusFor(shift);
   $("holidayInput").disabled = !!savedShift;
   $("earningsCaption").textContent = !preview ? "Нет тарифа · сохранено" :
     savedShift && !state.homeDirty ? "Внесено за смену" : "Предварительно · не сохранено";
-  $("shiftTotal").textContent = money(shift.total);
+  $("shiftTotal").textContent = netMoney(shift.total);
   $("shiftDetails").textContent = details(shift);
   $("casesInput").style.width = Math.max(1, String(cases).length) + "ch";
   $("casesInput").style.fontSize = String(cases).length > 5 ? "22px" : "";
-  $("homeBonus").textContent = money(bonus);
-  $("homeBonusRow").classList.toggle("hidden", !bonus);
-  $("homeBase").textContent = money(b);
-  $("homeBaseLabel").textContent = "Фикс с доплатами";
-  $("homePiece").textContent = money(p);
   $("holidayChip").classList.toggle("hidden", !holiday);
   $("perCase").textContent = shift.rate == null ? "—" : money(shift.rate);
   $("perThousand").textContent = shift.rate == null ? "—" : money(shift.rate * 1000);
@@ -54,22 +48,26 @@ export function updateHome() {
   const badge = $("todayBadge"), work = isWork(now);
   badge.textContent = work ? "Работа" : savedShift ? "Выходной · смена внесена" : "Выходной"; badge.classList.toggle("is-work", work);
   const saved = state.shifts[todayKey()];
-  $("saveNote").textContent = state.homeDirty ? "Есть несохранённые изменения" : saved ? `Смена за сегодня сохранена: ${money(saved.total)}` : "";
+  $("saveNote").textContent = state.homeDirty ? "Есть несохранённые изменения" : saved ? `Смена за сегодня сохранена: ${netMoney(saved.total)}` : "";
   updateNextShiftCard();
   updateHomeDashboard();
 }
 
 export function updateHomeDashboard() {
-  const es = earnedEntries(workNow()), sum = monthSum(es), cases = es.reduce((a, v) => a + num(v.cases), 0);
-  $("homeMonthTotal").textContent = money(sum);
-  const slip = state.extra.slips?.[monthPrefix().slice(0,7)];
-  $("homeMonthNet").textContent = earnedNetLine(sum, slip);
-  $("homeTaxNote").textContent = slipNet(slip) === null ? TAX_NOTE : "";
+  const now = workNow();
+  const es = earnedEntries(now), sum = monthSum(es), cases = es.reduce((a, v) => a + num(v.cases), 0);
+  const income = earnedNet(sum, state.extra.slips?.[monthPrefix(now).slice(0,7)]);
+  const forecast = monthForecast(now);
+  $("homeIncomeLabel").textContent = income.label;
+  $("homeMonthTotal").textContent = money(income.amount);
+  $("homeForecast").textContent = forecast === null ? "После первой смены" : netMoney(forecast);
+  $("homeForecastLabel").textContent = forecast === null ? "" : NET_ESTIMATE;
+  $("homeTaxNote").textContent = TAX_NOTE;
   $("homeMonthShifts").textContent = integer(es.length);
   $("homeMonthShiftsUnit").textContent = plural(es.length, "смена", "смены", "смен");
   $("homeMonthName").textContent = dateText(workNow(), { month: "long" });
   $("homeMonthCases").textContent = integer(cases);
-  $("homeAvgShift").textContent = money(es.length ? sum / es.length : 0);
+  $("homeAvgShift").textContent = netMoney(es.length ? sum / es.length : 0);
 }
 
 export function updateNextShiftCard() {

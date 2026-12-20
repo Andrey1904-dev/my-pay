@@ -57,6 +57,8 @@ export function paydayInfo(today = workNow()) {
   const info = payroll(month, today);
   return { type: next.type, date: next.date, days,
     actual: advance ? info.actualAdvance : info.actualSecond,
+    display: advance ? info.displayAdvance : info.displaySecond,
+    label: advance ? (info.actualAdvance ? "получено" : "оценка при 13%") : info.secondLabel,
     expected: advance ? info.advance : info.second };
 }
 
@@ -67,7 +69,7 @@ export function renderPaydayStrip() {
   if (!p) { $("paydayTitle").textContent = "Когда аванс и зарплата?"; $("paydayMeta").textContent = "Укажи даты — покажу обратный отсчёт"; return; }
   const label = p.type === "advance" ? "аванса" : "зарплаты";
   $("paydayTitle").textContent = p.actual ? "Выплата внесена в листок" : p.days === 0 ? `Сегодня день ${label} 🎉` : `До ${label} ${p.days} ${plural(p.days, "день", "дня", "дней")}`;
-  $("paydayMeta").textContent = `${dateText(p.date, { day: "numeric", month: "long" })}${p.expected == null ? " · уточните аванс" : ` · ${p.actual ? "факт" : "оценка"} ${money(p.expected)}`}`;
+  $("paydayMeta").textContent = `${dateText(p.date, { day: "numeric", month: "long" })}${p.display == null ? " · уточните аванс" : ` · ${p.label} ${money(p.display)}`}`;
 }
 
 export function openPaydayModal() { const p = state.extra.payday || {}; $("paydayAdvance").value = p.advanceDay || ""; $("paydaySalary").value = p.salaryDay || ""; openModal("paydayModal"); }

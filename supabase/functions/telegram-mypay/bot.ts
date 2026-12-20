@@ -35,7 +35,7 @@ import {
   parseInput,
   plural,
   shiftTimeText,
-  earnedNetLine, estimatedNetLine, TAX_NOTE,
+  earnedNet, earnedNetLine, estimatedNet, netMoney, NET_ESTIMATE, TAX_NOTE,
   summarizeMonth, settlement, explainShift, reviseShift, type Slip,
   totalPay,
   type FetchLike,
@@ -306,7 +306,7 @@ class BotContext {
           [
             `🗓 <b>${formatDateRu(last.work_date)}</b>${last.is_holiday ? " · праздничная" : ""}`,
             `📦 ${integer(last.cases)} ${plural(last.cases, "чехол", "чехла", "чехлов")}`,
-            `💰 <b>${money(last.total_pay)}</b> — ${explainShift(last)}`,
+            `💰 <b>${netMoney(last.total_pay)}</b> — ${explainShift(last)}`,
           ].join("\n"),
         );
         return;
@@ -370,9 +370,9 @@ class BotContext {
       this.logError("telegram previous shift comparison unavailable", error);
       return null;
     });
-    const comparison = shiftComparisonText(result.shift.total_pay, previous?.total_pay ?? null);
+    const comparison = shiftComparisonText(estimatedNet(result.shift.total_pay), previous ? estimatedNet(previous.total_pay) : null);
     await this.reply(link.user_id, link.chat_id, [
-      `✅ ${status}`, `💰 Заработано: ${money(result.shift.total_pay)}\n${explainShift(result.shift)}`,
+      `✅ ${status}`, `💰 Заработано: ${netMoney(result.shift.total_pay)}\n${explainShift(result.shift)}`,
       ...(comparison ? [comparison] : []), `«${escapeHtml(selectJoke(cases))}»`,
     ].join("\n\n"));
   }
@@ -425,7 +425,7 @@ class BotContext {
     const head = `📦 <b>Сегодня · ${formatDateRu(today, { weekday: "short", day: "numeric", month: "long" })}</b>`;
     const scheduleLine = work === null ? "" : work ? "📅 По графику — рабочий день" : "📅 По графику — выходной";
     if (!shift) {
-      return [head, scheduleLine, "", `Предварительно за обычный выход без сдельщины: ${money(totalPay(0, false, settings))} до удержаний.`, "Смена за сегодня ещё не внесена. Напиши число чехлов — и я посчитаю заработок.", "", shiftTimeText(minutes)].filter((l, i, a) => l !== "" || (i > 0 && a[i - 1] !== "")).join("\n");
+      return [head, scheduleLine, "", `Предварительно за обычный выход без сдельщины: ${netMoney(totalPay(0, false, settings))}. ${NET_ESTIMATE}.`, "Смена за сегодня ещё не внесена. Напиши число чехлов — и я посчитаю заработок.", "", shiftTimeText(minutes)].filter((l, i, a) => l !== "" || (i > 0 && a[i - 1] !== "")).join("\n");
     }
     const deltaText = delta > 0 ? ` (+${integer(delta)})` : delta < 0 ? ` (−${integer(-delta)})` : "";
     const lines = [
@@ -436,7 +436,7 @@ class BotContext {
       `Упаковано: <b>${integer(shift.cases)}</b> ${plural(shift.cases, "чехол", "чехла", "чехлов")}${deltaText}`,
       motivation(shift.cases),
       "",
-      `💰 За смену: <b>${money(shift.total_pay)}</b>`,
+      `💰 За смену: <b>${netMoney(shift.total_pay)}</b>`,
       `<blockquote>${explainShift(shift)}</blockquote>`,
       shiftTimeText(minutes),
     ];
@@ -453,7 +453,7 @@ class BotContext {
     if (projected <= shift.cases) return "";
     const estimate = reviseShift(shift, projected);
     if (!estimate) return "";
-    return `📈 Темп: ≈ ${integer(projected)} ${plural(projected, "чехол", "чехла", "чехлов")} к 19:00 — это ${money(estimate.total_pay)}`;
+    return `📈 Темп: ≈ ${integer(projected)} ${plural(projected, "чехол", "чехла", "чехлов")} к 19:00 — это ${netMoney(estimate.total_pay)}`;
   }
 
   async monthCard(link: LinkRow, settings: Settings): Promise<Card> {
@@ -471,26 +471,20 @@ class BotContext {
     return slips?.[month] ?? {};
   }
 
-  async paymentText(user: string, rows: ShiftRow[], today: string, month: string) {
-    const slip = await this.loadSlip(user, month);
-    return slip === null ? "Листок недоступен" : settlement(rows, today, slip).text;
-  }
-
   monthText(rows: ShiftRow[], settings: Settings, today: string, slip?: Slip): string {
     const s = summarizeMonth(rows, today, settings);
-    if (s.forecast === null) return `📊 <b>${monthNameRu(today)}</b>\n\nСмен пока нет. Первая внесённая смена запустит статистику.`;
+    if (s.forecast === null) return `📊 <b>${monthNameRu(today)}</b>\n\nСмен пока нет. Первая внесённая смена запустит статистику.\n${earnedNetLine(0, slip)}`;
     const lines = [
       `📊 <b>${monthNameRu(today)}</b>`,
       "",
-      `💰 Заработано: <b>${money(s.total)}</b>`,
-      earnedNetLine(s.total, slip),
+      `💰 Заработано: ${earnedNetLine(s.total, slip)}`,
       `🧾 ${s.shifts} ${plural(s.shifts, "смена", "смены", "смен")} · ${integer(s.cases)} ${plural(s.cases, "чехол", "чехла", "чехлов")}`,
-      `📈 Средняя смена: ${money(s.avg)}`,
+      `📈 Средняя смена: ${netMoney(s.avg)}`,
     ];
-    if (s.planned) lines.push(`В прогнозе уже записано: ${money(s.planned)}`);
-    if (s.best) lines.push(`🏆 Лучшая: ${money(s.best.total_pay)} (${formatDateRu(s.best.work_date, { day: "numeric", month: "long" })})`);
-    lines.push(`🔮 Прогноз месяца: ${money(s.forecast)}${s.remainingWorkDays ? ` (впереди ${s.remainingWorkDays} ${plural(s.remainingWorkDays, "смена", "смены", "смен")})` : ""}`);
-    lines.push(estimatedNetLine(s.forecast), TAX_NOTE);
+    if (s.planned) lines.push(`В прогнозе уже записано: ${netMoney(s.planned)}`);
+    if (s.best) lines.push(`🏆 Лучшая: ${netMoney(s.best.total_pay)} (${formatDateRu(s.best.work_date, { day: "numeric", month: "long" })})`);
+    lines.push(`🔮 Прогноз месяца: ${netMoney(s.forecast)}${s.remainingWorkDays ? ` (впереди ${s.remainingWorkDays} ${plural(s.remainingWorkDays, "смена", "смены", "смен")})` : ""}`);
+    lines.push(NET_ESTIMATE, TAX_NOTE);
     return lines.join("\n");
   }
 
@@ -505,19 +499,18 @@ class BotContext {
     const s = summarizeMonth(rows, today, settings);
     const { to } = monthRange(today);
     if (s.forecast === null) {
-      return "🔮 Прогноз появится после первой внесённой смены в этом месяце.";
+      return `🔮 Прогноз появится после первой внесённой смены в этом месяце.\n${earnedNetLine(0, slip)}`;
     }
     const lines = [
       `🔮 <b>Прогноз на ${monthNameRu(today)}</b>`,
       "",
-      `Уже заработано: <b>${money(s.total)}</b> за ${s.shifts} ${plural(s.shifts, "смену", "смены", "смен")}`,
-      earnedNetLine(s.total, slip),
-      ...(s.planned ? [`Записано заранее: ${money(s.planned)}`] : []),
+      `Уже заработано: ${earnedNetLine(s.total, slip)}`,
+      ...(s.planned ? [`Записано заранее: ${netMoney(s.planned)}`] : []),
       settings.schedule_start
         ? `Осталось без записи по графику 2/2: ${s.remainingWorkDays} ${plural(s.remainingWorkDays, "смена", "смены", "смен")} до ${formatDateRu(to, { day: "numeric", month: "long" })}`
         : "График не задан — укажи начало графика в настройках приложения, чтобы учесть будущие смены",
-      `При средней смене ${money(s.avg)} итог составит ≈ <b>${money(s.forecast)}</b>`,
-      estimatedNetLine(s.forecast), TAX_NOTE,
+      `При средней смене ${netMoney(s.avg)} итог составит ≈ <b>${netMoney(s.forecast)}</b>`,
+      NET_ESTIMATE, TAX_NOTE,
     ];
     lines.push(`📅 Завтра: ${nextDayText(addDays(today, 1), settings)}`);
     return lines.join("\n");
@@ -539,9 +532,12 @@ class BotContext {
       `<pre>${calendarGrid(monthKey, saved, settings, today)}</pre>`,
       "▪ смена внесена · рабочий по графику ▸ сегодня",
       "",
-      earned.length ? `🧾 ${earned.length} ${plural(earned.length, "смена", "смены", "смен")} · ${integer(cases)} ${plural(cases, "чехол", "чехла", "чехлов")} · <b>${money(total)}</b>` : "Отработанных смен пока нет.",
+      earned.length ? `🧾 ${earned.length} ${plural(earned.length, "смена", "смены", "смен")} · ${integer(cases)} ${plural(cases, "чехол", "чехла", "чехлов")}` : "Отработанных смен пока нет.",
     ];
-    if (monthKey <= monthKeyOf(today)) lines.push("", await this.paymentText(link.user_id, rows, today, monthKey));
+    if (monthKey <= monthKeyOf(today)) {
+      const slip = await this.loadSlip(link.user_id, monthKey);
+      lines.push(earnedNetLine(total, slip ?? undefined), "", slip === null ? "Листок недоступен" : settlement(rows,today,slip).text);
+    }
     if (planned && monthKey >= monthKeyOf(today)) lines.push(`⏳ Впереди по графику: ${planned} ${plural(planned, "смена", "смены", "смен")}`);
     const prev = shiftMonthKey(monthKey, -1), next = shiftMonthKey(monthKey, 1);
     lines.push("", `◀️ /cal_${prev.replace("-", "_")} · /calendar · /cal_${next.replace("-", "_")} ▶️`);
@@ -563,7 +559,8 @@ class BotContext {
     const expenses = monthTransactions(payload, monthPrefix, "expense");
     const income = monthTransactions(payload, monthPrefix, "income");
     const rows = await this.loadMonth(link.user_id, today);
-    const earned = summarizeMonth(rows, today, settings).total;
+    const slip = (payload.slips as Record<string, Slip> | undefined)?.[monthPrefix];
+    const {amount: earned, label} = earnedNet(summarizeMonth(rows, today, settings).total, slip);
     const spent = sumAmount(expenses);
     const { daysInMonth } = monthRange(today);
     const remainingDays = Math.max(1, daysInMonth - Number(today.slice(8, 10)) + 1);
@@ -571,7 +568,7 @@ class BotContext {
     const lines = [
       `💸 <b>Расходы · ${monthNameRu(today)}</b>`,
       "",
-      `Потрачено: <b>${money(spent)}</b>${earned > 0 ? ` из ${money(earned)} заработка` : ""}${income.length ? ` · доходы ${money(sumAmount(income))}` : ""}`,
+      `Потрачено: <b>${money(spent)}</b>${earned > 0 ? ` из ${money(earned)} (${label})` : ""}${income.length ? ` · доходы ${money(sumAmount(income))}` : ""}`,
       free >= 0 ? `Свободно: <b>${money(free)}</b> · ≈ ${money(free / remainingDays)} в день до конца месяца` : `⚠️ Перерасход: <b>−${money(-free)}</b>`,
     ];
     if (expenses.length) {

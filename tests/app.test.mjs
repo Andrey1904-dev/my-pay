@@ -156,7 +156,7 @@ describe("главный экран", () => {
     const app = open({ settings: { scheduleStart: TODAY } });
     app.input("casesInput", "350");
     assert.equal(app.MyPay.homeDirty, false, "change commits the draft locally");
-    assert.match(app.text("shiftTotal"), /3 027,50/);
+    assert.match(app.text("shiftTotal"), /2 633,93/);
     app.click("saveShiftBtn");
     await tick();
     const saved = JSON.parse(app.window.localStorage.getItem("myPayShifts"));
@@ -187,15 +187,15 @@ describe("главный экран", () => {
     const app = open();
     app.$("holidayInput").checked = true;
     app.$("holidayInput").dispatchEvent(new app.window.Event("change", { bubbles: true }));
-    assert.match(app.text("homeBase"), /4 600/);
-    assert.match(app.text("shiftTotal"), /4 600/);
+    assert.match(app.text("holidayRateLabel"), /4 600/);
+    assert.match(app.text("shiftTotal"), /4 002/);
   });
 
   test("сохранённая смена за сегодня подставляется в поле при старте", () => {
     const app = open({ shifts: { [TODAY]: { cases: 777, holiday: true, base: 4050, piece: 1563.71, total: 5613.71 } } });
     assert.equal(app.$("casesInput").value, "777");
     assert.equal(app.$("holidayInput").checked, true);
-    assert.match(app.text("shiftTotal"), /5 613,71/);
+    assert.match(app.text("shiftTotal"), /4 883,93/);
   });
 
   test("статистика месяца: заработано и смены", () => {
@@ -204,7 +204,7 @@ describe("главный экран", () => {
     const n = Object.keys(shifts).length;
     if (!n) return; // 1-е число месяца — сидов нет, проверять нечего
     assert.match(app.text("homeMonthShifts"), new RegExp(`^${n}`));
-    const expected = n * 4317.84;
+    const expected = n * 4317.84 * .87;
     assert.match(norm(app.text("homeMonthTotal")), new RegExp(expected.toLocaleString("ru-RU").replace(/\u00a0/g, " ").slice(0, 5)));
   });
 
@@ -251,7 +251,7 @@ describe("календарь и смены", () => {
     app.input("modalHours", "11");
     app.input("modalBonus", "500");
     app.input("modalNote", "переработка");
-    assert.match(app.text("modalTotal"), /5 015/);
+    assert.match(app.text("modalTotal"), /4 363,05/);
     app.click("modalSave");
     await tick();
     assert.equal(app.MyPay.state.shifts[k].cases, 1200);
@@ -422,7 +422,7 @@ describe("настройки, тема, резервные копии", () => {
     assert.equal(app.MyPay.state.settings.basePay, 3000);
     assert.equal(app.MyPay.state.settings.holidayPay, 4500);
     assert.equal(app.MyPay.total(1000, false), 4000);
-    assert.match(app.text("shiftTotal"), /3 000/);
+    assert.match(app.text("shiftTotal"), /2 610/);
   });
 
   test("тема: system → light → dark, класс body и theme-color", () => {
@@ -518,8 +518,8 @@ test('неверные календарные даты отклоняются, �
 
 test('сохранённая премия включается в итог на главной', () => {
   const app = open({ shifts: { [TODAY]: { cases: 1000, holiday: false, base: 2415, piece: 1750, total: 4465 } }, extra: { shiftMeta: { [TODAY]: { bonus: 300 } } } });
-  assert.match(app.text('shiftTotal'), /4 465/);
-  assert.equal(app.$('homeBonusRow').classList.contains('hidden'), false);
+  assert.match(app.text('shiftTotal'), /3 884,55/);
+  assert.match(app.text('shiftDetails'), /Премия учтена/);
 });
 
 test('удалённые разделы отсутствуют, шаблоны доступны в «Ещё»', () => {
@@ -535,9 +535,9 @@ test("Открытая страница меняет расчётный меся
     "2026-09-30":{cases:100,base:2415,holiday:false,piece:175,total:2590,rate:1.75},
     "2026-10-01":{cases:101,base:2415,holiday:false,piece:176.75,total:2591.75,rate:1.75}
   }});
-  assert.equal(app.text("monthTotal"),"2 590 ₽");
+  assert.equal(app.text("monthTotal"),"2 253,30 ₽");
   app.window.__testNow = "2026-09-30T19:00:00Z";
   app.document.dispatchEvent(new app.window.Event("visibilitychange"));
-  assert.equal(app.text("monthTotal"),"2 591,75 ₽");
+  assert.equal(app.text("monthTotal"),"2 254,82 ₽");
   assert.equal(app.$("casesInput").value,"101");
 });

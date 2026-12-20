@@ -196,7 +196,7 @@ test('comparison uses a historical PWA snapshot and Telegram update remains visi
   const env={TELEGRAM_BOT_TOKEN:'123:ABC',TELEGRAM_WEBHOOK_SECRET:'s3cret',SUPABASE_URL:'https://fake.test',SUPABASE_SERVICE_ROLE_KEY:'service'};
   const bot=createBotHandler({env:k=>env[k],fetch:backend.fetch,now:()=>new Date(`${key()}T08:00:00Z`)});
   await bot(telegramRequest(messageUpdate('1000')));
-  assert.match(backend.lastText().replace(/\u00a0/g,' '),/На 165 ₽ больше прошлой смены/);
+  assert.match(backend.lastText().replace(/\u00a0/g,' '),/На 143,55 ₽ больше прошлой смены/);
   const reloaded=await open(backend,{storage:storage(app)});await tick(30);
   assert.equal(reloaded.MyPay.state.shifts[key()].total,4165);
   assert.equal(reloaded.MyPay.state.shifts[previous].total,4000);

@@ -1,3 +1,4 @@
+import { netMoney, NET_ESTIMATE } from "../../supabase/functions/_shared/mypay.ts";
 import { greetingWorkDay } from './greeting.js';
 import { accountId } from './cloud.js';
 import { workNow } from './utils.js';
@@ -26,7 +27,7 @@ export function renderCalendar() {
     if (k === today) b.classList.add("today");
     if (k === state.selectedDate) { b.classList.add("selected"); b.setAttribute("aria-selected", "true"); }
     b.textContent = n;
-    b.setAttribute("aria-label", `${dateText(x, { day: "numeric", month: "long" })}${s ? ", смена " + money(s.total) : greetingWorkDay(x) ? ", рабочий день" : ", выходной"}`);
+    b.setAttribute("aria-label", `${dateText(x, { day: "numeric", month: "long" })}${s ? ", " + NET_ESTIMATE + " " + netMoney(s.total) : greetingWorkDay(x) ? ", рабочий день" : ", выходной"}`);
     if (s) { const i = document.createElement("i"); i.className = "tiny"; b.appendChild(i); }
     b.onclick = () => { if (state.selectedDate === k) openShiftModal(k); else selectCalendarDate(k); };
     frag.appendChild(b);
@@ -39,11 +40,11 @@ export function renderSelectedCard() {
   const k = state.selectedDate, d = fromKey(k), s = state.shifts[k], meta = state.extra.shiftMeta?.[k];
   $("selectedDate").textContent = dateText(d, { weekday: "long", day: "numeric", month: "long" });
   const parts = [];
-  if (s) { if (!isWork(d)) parts.push("По графику выходной"); if (k > todayKey()) parts.push("В прогнозе"); parts.push(s.holiday ? "Праздничная смена" : "Смена внесена"); parts.push(`${integer(s.cases)} ${plural(s.cases, "чехол", "чехла", "чехлов")}`); if (meta?.note) parts.push(meta.note); }
+  if (s) { parts.push(NET_ESTIMATE); if (!isWork(d)) parts.push("По графику выходной"); if (k > todayKey()) parts.push("В прогнозе"); parts.push(s.holiday ? "Праздничная смена" : "Смена внесена"); parts.push(`${integer(s.cases)} ${plural(s.cases, "чехол", "чехла", "чехлов")}`); if (meta?.note) parts.push(meta.note); }
   else parts.push(greetingWorkDay(d) ? "Рабочий день" : "Выходной");
   $("calendarWorkday").value = state.extra.workdayOverrides[k] === true ? "work" : state.extra.workdayOverrides[k] === false ? "off" : "auto";
   $("selectedStatus").textContent = parts.join(" · ");
-  $("selectedMoney").textContent = s ? money(s.total) : "—";
+  $("selectedMoney").textContent = s ? netMoney(s.total) : "—";
   $("editSelectedBtn").querySelector("span").textContent = s ? "Изменить смену" : "Внести смену";
 }
 
@@ -83,8 +84,8 @@ export function updateModal() {
   $("modalDetails").textContent = shift ? details(shift) : "Нет сохранённого тарифа. Изменение недоступно";
   if (!shift) { $("modalTotal").textContent = "—"; $("modalHourly").textContent = ""; return; }
   const sum = shift.total;
-  $("modalTotal").textContent = money(sum);
-  $("modalHourly").textContent = hours ? `≈ ${money(sum / hours)} в час` : "Укажи часы, чтобы увидеть доход в час";
+  $("modalTotal").textContent = netMoney(sum);
+  $("modalHourly").textContent = hours ? `≈ ${money(sum / hours)} в час по тарифу` : "Укажи часы, чтобы увидеть доход в час";
 }
 
 export async function saveModal() {
@@ -106,7 +107,7 @@ export async function saveModal() {
 export async function deleteShift(k, { confirmFirst = true } = {}) {
   const s = state.shifts[k]; if (!s) return false;
   if (confirmFirst) {
-    const ok = await confirmAction({ title: "Удалить смену?", text: `${dateText(fromKey(k), { day: "numeric", month: "long" })} · ${money(s.total)}. Удалённую смену можно вернуть в разделе «Ещё».` });
+    const ok = await confirmAction({ title: "Удалить смену?", text: `${dateText(fromKey(k), { day: "numeric", month: "long" })} · ${netMoney(s.total)}. Удалённую смену можно вернуть в разделе «Ещё».` });
     if (!ok) return false;
   }
   const meta = state.extra.shiftMeta?.[k] || null;
@@ -135,7 +136,7 @@ export async function undoLastDelete() {
 export function refreshUndoUI() {
   const u = state.extra.undo, b = $("undoDeleteBtn"); if (!b) return;
   b.classList.toggle("hidden", !u?.shift);
-  if (u?.shift) $("undoDeleteMeta").textContent = `${dateText(fromKey(u.date), { day: "numeric", month: "long" })} · ${money(u.shift.total)}`;
+  if (u?.shift) $("undoDeleteMeta").textContent = `${dateText(fromKey(u.date), { day: "numeric", month: "long" })} · ${netMoney(u.shift.total)}`;
 }
 
 export function saveCalendarWorkday() {

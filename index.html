@@ -105,6 +105,23 @@ try {
         </div>
       </article>
 
+      <section class="income-overview" aria-label="Доход за месяц">
+        <div class="month-summary"><span id="homeMonthName">Этот месяц</span><span class="month-count"><b class="num" id="homeMonthShifts">0</b> <span id="homeMonthShiftsUnit">смен</span></span></div>
+        <article class="card income-card" aria-labelledby="earnedTitle">
+          <h2 id="earnedTitle">Основной доход</h2>
+          <div><span id="homeIncomeLabel"></span><strong id="homeMonthTotal"></strong></div>
+        </article>
+        <article class="card income-card" aria-labelledby="forecastTitle">
+          <h2 id="forecastTitle">Прогноз</h2>
+          <div><span id="homeForecastLabel"></span><strong id="homeForecast"></strong></div>
+        </article>
+        <small class="tax-note" id="homeTaxNote"></small>
+        <details class="month-details"><summary>Подробнее</summary><div class="snapshot-stats">
+          <div><b class="num" id="homeMonthCases">0</b><span>чехлов</span></div>
+          <div><b class="num" id="homeAvgShift">0 ₽</b><span>за смену после НДФЛ · оценка</span></div>
+        </div></details>
+      </section>
+
       <article class="hero-card">
         <div class="hero-top">
           <span class="hero-kicker" id="earningsCaption">Итого за смену</span>
@@ -112,11 +129,6 @@ try {
         </div>
         <div class="hero-value num" id="shiftTotal">0 ₽</div>
         <small id="shiftDetails"></small>
-        <div class="hero-breakdown">
-          <div><span id="homeBaseLabel">Фикс + обед</span><b class="num" id="homeBase">2 415 ₽</b></div>
-          <div><span>Сделка</span><b class="num" id="homePiece">0 ₽</b></div>
-          <div id="homeBonusRow" class="hidden"><span>Премия</span><b class="num" id="homeBonus">0 ₽</b></div>
-        </div>
       </article>
 
       <article class="card cases-card">
@@ -148,17 +160,6 @@ try {
       <div class="save-note" id="saveNote" aria-live="polite"></div>
 
       </details>
-      <article class="card snapshot">
-        <div class="month-summary"><span id="homeMonthName">Этот месяц</span><span class="month-count"><b class="num" id="homeMonthShifts">0</b> <span id="homeMonthShiftsUnit">смен</span></span></div>
-        <div class="month-summary month-income"><strong class="num" id="homeMonthTotal">0 ₽</strong><span>до удержаний за месяц</span></div>
-        <div class="net-line" id="homeMonthNet"></div>
-        <small class="tax-note" id="homeTaxNote"></small>
-        <details class="month-details"><summary>Подробнее</summary><div class="snapshot-stats">
-          <div><b class="num" id="homeMonthCases">0</b><span>чехлов</span></div>
-          <div><b class="num" id="homeAvgShift">0 ₽</b><span>за смену</span></div>
-        </div></details>
-      </article>
-
       <details class="rate-details"><summary>Тарифы расчёта</summary>
       <div class="grid-2">
         <article class="card stat"><span>За 1 чехол</span><strong class="num" id="perCase">1,75 ₽</strong></article>
@@ -221,20 +222,18 @@ try {
       </div>
 
       <article class="hero-card">
-        <span class="hero-kicker">За месяц до удержаний</span>
+        <span class="hero-kicker">За месяц</span>
         <div class="hero-value num" id="monthTotal">0 ₽</div>
-        <div class="net-line" id="monthNet"></div>
+        <div class="net-line" id="monthNetLabel"></div>
         <div class="hero-meta"><span id="monthShiftsLabel">0 смен</span><span id="monthCasesLabel">0 чехлов</span></div>
       </article>
 
       <div class="grid-2">
-        <article class="card stat"><span>Средняя смена</span><strong class="num" id="avgShift">0 ₽</strong></article>
+        <article class="card stat"><span>Средняя смена · оценка</span><strong class="num" id="avgShift">0 ₽</strong></article>
         <article class="card stat"><span>Чехлов за смену</span><strong class="num" id="avgCases">0</strong></article>
-        <article class="card stat"><span>Сделка</span><strong class="num" id="monthPiece">0 ₽</strong></article>
-        <article class="card stat"><span>Ставка</span><strong class="num" id="monthBase">0 ₽</strong></article>
-        <article class="card stat forecast-card"><span>Прогноз месяца до удержаний</span>
+        <article class="card stat forecast-card"><span>Прогноз месяца</span>
           <strong class="num" id="monthForecast">После первой смены</strong>
-          <div class="net-line" id="forecastNet"></div>
+          <small id="forecastLabel"></small>
           <small class="tax-note" id="statsTaxNote"></small>
         </article>
       </div>
@@ -258,7 +257,7 @@ try {
       </article>
       <div class="payday-strip" id="paydayStrip">
         <span class="payday-icon"><svg><use href="#i-card"></use></svg></span>
-        <div class="payday-copy"><b id="paydayTitle">До аванса 6 дней</b><small id="paydayMeta">ожидаемо ≈ 30 000 ₽</small></div>
+        <div class="payday-copy"><b id="paydayTitle">До аванса 6 дней</b><small id="paydayMeta"></small></div>
         <button class="btn btn-ghost btn-sm" id="paydaySetupBtn" type="button">Даты</button>
       </div>
       <article class="card chart-card">
@@ -274,7 +273,7 @@ try {
       </div>
 
       <article class="card history-card">
-        <div class="row-between"><h3>Смены месяца</h3><button class="btn-text danger" id="clearMonthBtn">Очистить месяц</button></div>
+        <div class="row-between"><h3>Смены месяца · после НДФЛ</h3><button class="btn-text danger" id="clearMonthBtn">Очистить месяц</button></div>
         <div id="historyList" class="history-list"></div>
       </article>
     </section>

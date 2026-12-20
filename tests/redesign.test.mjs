@@ -27,7 +27,7 @@ test('opening historical shift does not reprice its saved components', () => {
   const shift={cases:1000,holiday:false,base:3000,piece:1800,total:5000};
   const app=loadApp({shifts:{[key]:shift}});
   try {
-    assert.match(app.text('shiftTotal'),/5 000/);assert.match(app.text('homeBonus'),/200/);
+    assert.match(app.text('shiftTotal'),/4 350/);assert.match(app.text('shiftDetails'),/Премия учтена/);
     assert.deepEqual(JSON.parse(app.window.localStorage.myPayShifts)[key],shift);
   } finally {app.close();}
 });
