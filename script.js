@@ -1136,7 +1136,7 @@
     const preview = makeShift(cases, holiday, savedShift ? void 0 : state.extra.shiftMeta?.[todayKey()]?.bonus, savedShift);
     const shift = preview || savedShift;
     $("holidayInput").disabled = !!savedShift;
-    $("earningsCaption").textContent = !preview ? "\u041D\u0435\u0442 \u0442\u0430\u0440\u0438\u0444\u0430 \xB7 \u0441\u043E\u0445\u0440\u0430\u043D\u0435\u043D\u043E" : savedShift && !state.homeDirty ? "\u0412\u043D\u0435\u0441\u0435\u043D\u043E \u0437\u0430 \u0441\u043C\u0435\u043D\u0443" : "\u041F\u0440\u0435\u0434\u0432\u0430\u0440\u0438\u0442\u0435\u043B\u044C\u043D\u043E \xB7 \u043D\u0435 \u0441\u043E\u0445\u0440\u0430\u043D\u0435\u043D\u043E";
+    $("earningsCaption").textContent = !preview ? "\u041D\u0435\u0442 \u0442\u0430\u0440\u0438\u0444\u0430 \xB7 \u0441\u043E\u0445\u0440\u0430\u043D\u0435\u043D\u043E" : savedShift && !state.homeDirty ? "\u0412\u043D\u0435\u0441\u0435\u043D\u043E \u0437\u0430 \u0441\u043C\u0435\u043D\u0443" : "\u0427\u0435\u0440\u043D\u043E\u0432\u0438\u043A \xB7 \u043D\u0435 \u0441\u043E\u0445\u0440\u0430\u043D\u0451\u043D";
     $("shiftTotal").textContent = netMoney(shift.total);
     $("shiftDetails").textContent = details(shift);
     $("casesInput").style.width = Math.max(1, String(cases).length) + "ch";
@@ -1147,7 +1147,7 @@
     $("holidayRateLabel").textContent = money2(savedShift?.holiday ? savedShift.base : fixedPreview(true));
     const now = workNow();
     const badge = $("todayBadge"), work = isWork(now);
-    badge.textContent = work ? "\u0420\u0430\u0431\u043E\u0442\u0430" : savedShift ? "\u0412\u044B\u0445\u043E\u0434\u043D\u043E\u0439 \xB7 \u0441\u043C\u0435\u043D\u0430 \u0432\u043D\u0435\u0441\u0435\u043D\u0430" : "\u0412\u044B\u0445\u043E\u0434\u043D\u043E\u0439";
+    badge.textContent = work ? "\u0421\u0435\u0433\u043E\u0434\u043D\u044F \u0440\u0430\u0431\u043E\u0447\u0438\u0439 \u0434\u0435\u043D\u044C" : savedShift ? "\u0412\u044B\u0445\u043E\u0434\u043D\u043E\u0439 \xB7 \u0441\u043C\u0435\u043D\u0430 \u0432\u043D\u0435\u0441\u0435\u043D\u0430" : "\u0421\u0435\u0433\u043E\u0434\u043D\u044F \u0432\u044B\u0445\u043E\u0434\u043D\u043E\u0439";
     badge.classList.toggle("is-work", work);
     const saved = state.shifts[todayKey()];
     $("saveNote").textContent = state.homeDirty ? "\u0415\u0441\u0442\u044C \u043D\u0435\u0441\u043E\u0445\u0440\u0430\u043D\u0451\u043D\u043D\u044B\u0435 \u0438\u0437\u043C\u0435\u043D\u0435\u043D\u0438\u044F" : saved ? `\u0421\u043C\u0435\u043D\u0430 \u0437\u0430 \u0441\u0435\u0433\u043E\u0434\u043D\u044F \u0441\u043E\u0445\u0440\u0430\u043D\u0435\u043D\u0430: ${netMoney(saved.total)}` : "";
@@ -1159,10 +1159,10 @@
     const es = earnedEntries(now), sum = monthSum(es), cases = es.reduce((a, v) => a + num2(v.cases), 0);
     const income = earnedNet(sum, state.extra.slips?.[monthPrefix(now).slice(0, 7)]);
     const forecast = monthForecast(now);
-    $("homeIncomeLabel").textContent = income.label;
+    $("homeIncomeLabel").textContent = income.actual ? income.label : "\u0414\u043E\u0445\u043E\u0434 \u043D\u0430 \u0440\u0443\u043A\u0438";
     $("homeMonthTotal").textContent = money2(income.amount);
     $("homeForecast").textContent = forecast === null ? "\u041F\u043E\u0441\u043B\u0435 \u043F\u0435\u0440\u0432\u043E\u0439 \u0441\u043C\u0435\u043D\u044B" : netMoney(forecast);
-    $("homeForecastLabel").textContent = forecast === null ? "" : NET_ESTIMATE;
+    $("homeForecastLabel").textContent = income.actual ? "\u041F\u0440\u043E\u0433\u043D\u043E\u0437 \u0438 \u0441\u043C\u0435\u043D\u044B \xB7 \u043E\u0446\u0435\u043D\u043A\u0430 \u043F\u043E\u0441\u043B\u0435 \u041D\u0414\u0424\u041B 13%" : "\u041E\u0446\u0435\u043D\u043A\u0430 \u043F\u043E\u0441\u043B\u0435 \u041D\u0414\u0424\u041B 13%";
     $("homeTaxNote").textContent = TAX_NOTE;
     $("homeMonthShifts").textContent = integer(es.length);
     $("homeMonthShiftsUnit").textContent = plural(es.length, "\u0441\u043C\u0435\u043D\u0430", "\u0441\u043C\u0435\u043D\u044B", "\u0441\u043C\u0435\u043D");
@@ -1176,7 +1176,7 @@
     if (greetingWorkDay(now) && minutes >= WORK_START_MIN2 && minutes < WORK_END_MIN2) {
       const left = WORK_END_MIN2 - minutes, h = Math.floor(left / 60), m = left % 60;
       card.classList.add("current-shift");
-      kicker.textContent = "\u0421\u043C\u0435\u043D\u0430 \u0438\u0434\u0451\u0442";
+      kicker.textContent = "\u0421\u043C\u0435\u043D\u0430 \u0438\u0434\u0451\u0442 \xB7";
       $("nextShiftDate").textContent = `\u0414\u043E \u043A\u043E\u043D\u0446\u0430 ${h} \u0447 ${pad2(m)} \u043C\u0438\u043D`;
       $("nextShiftMeta").textContent = "\u0420\u0430\u0431\u043E\u0447\u0435\u0435 \u0432\u0440\u0435\u043C\u044F 08:00\u201319:00";
       progress.classList.remove("hidden");
@@ -1185,19 +1185,18 @@
     }
     card.classList.remove("current-shift");
     progress.classList.add("hidden");
-    kicker.textContent = "\u0411\u043B\u0438\u0436\u0430\u0439\u0448\u0430\u044F \u0441\u043C\u0435\u043D\u0430";
+    kicker.textContent = "\u0421\u043B\u0435\u0434\u0443\u044E\u0449\u0430\u044F \u0441\u043C\u0435\u043D\u0430 \xB7";
     if (greetingWorkDay(now) && minutes < WORK_START_MIN2) {
       $("nextShiftDate").textContent = "\u0421\u0435\u0433\u043E\u0434\u043D\u044F";
-      $("nextShiftMeta").textContent = "\u041D\u0430\u0447\u0430\u043B\u043E \u0432 08:00";
+      $("nextShiftMeta").textContent = "08:00";
       return;
     }
     const d = new Date(now);
     d.setDate(d.getDate() + 1);
     for (let i = 0; i < 366; i++) {
       if (greetingWorkDay(d)) {
-        const diff = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5);
-        $("nextShiftDate").textContent = diff === 1 ? "\u0417\u0430\u0432\u0442\u0440\u0430" : dateText(d, { weekday: "long", day: "numeric", month: "long" });
-        $("nextShiftMeta").textContent = diff === 1 ? "\u041D\u0430\u0447\u0430\u043B\u043E \u0432 08:00" : `\u0427\u0435\u0440\u0435\u0437 ${diff} ${plural(diff, "\u0434\u0435\u043D\u044C", "\u0434\u043D\u044F", "\u0434\u043D\u0435\u0439")} \xB7 \u0432 08:00`;
+        $("nextShiftDate").textContent = dateText(d, { day: "numeric", month: "long" });
+        $("nextShiftMeta").textContent = "08:00";
         return;
       }
       d.setDate(d.getDate() + 1);

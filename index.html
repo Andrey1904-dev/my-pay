@@ -82,16 +82,16 @@
     <section class="screen active" id="homeScreen" aria-labelledby="greetingTitle">
       <div class="page-head">
         <div>
-          <div class="eyebrow" id="todayLabel">Сегодня</div>
+          <div class="home-brand">MY PAY</div>
           <h1 id="greetingTitle">Привет ❤️</h1>
-          <p class="greeting-message" id="greetingMessage" aria-live="polite"></p>
+
         </div>
 
       </div>
 
       <article class="card shift-card" id="nextShiftCard">
         <span class="status-pill" id="todayBadge">—</span>
-        <div class="shift-icon" aria-hidden="true"><svg><use href="#i-clock"/></svg></div>
+        <svg aria-hidden="true"><use href="#i-calendar"/></svg>
         <div class="shift-copy">
           <span class="eyebrow" id="nextShiftKicker">Ближайшая смена</span>
           <b id="nextShiftDate">—</b>
@@ -103,21 +103,21 @@
       <section class="income-overview" aria-label="Доход за месяц">
         <div class="month-summary"><span id="homeMonthName">Этот месяц</span><span class="month-count"><b class="num" id="homeMonthShifts">0</b> <span id="homeMonthShiftsUnit">смен</span></span></div>
         <article class="card income-card" aria-labelledby="earnedTitle">
-          <h2 id="earnedTitle">Основной доход</h2>
+          <h2 id="earnedTitle" class="hidden">Основной доход</h2>
           <div><span id="homeIncomeLabel"></span><strong id="homeMonthTotal"></strong></div>
         </article>
         <article class="card income-card" aria-labelledby="forecastTitle">
           <h2 id="forecastTitle">Прогноз</h2>
-          <div><span id="homeForecastLabel"></span><strong id="homeForecast"></strong></div>
+          <div><strong id="homeForecast"></strong></div>
         </article>
-        <details class="month-details"><summary>Подробнее</summary><small class="tax-note" id="homeTaxNote"></small><div class="snapshot-stats">
+        <details class="month-details"><summary><span id="homeForecastLabel"></span></summary><small class="tax-note" id="homeTaxNote"></small><div class="snapshot-stats">
           <div><b class="num" id="homeMonthCases">0</b><span>чехлов</span></div>
           <div><b class="num" id="homeAvgShift">0 ₽</b><span>за смену после НДФЛ · оценка</span></div>
         </div></details>
       </section>
 
       <article class="card cases-card">
-        <h2 class="section-label">Упаковано за сегодня</h2>
+        <h2 class="section-label">Учёт смены</h2>
         <div class="stepper">
 
           <label class="cases-field">
@@ -127,23 +127,27 @@
           <button type="button" class="step-btn" data-step="-100" aria-label="Минус 100 чехлов"><svg><use href="#i-minus"/></svg></button>
           <button type="button" class="step-btn" data-step="100" aria-label="Плюс 100 чехлов"><svg><use href="#i-plus"/></svg></button>
         </div>
-        <div class="quick-row" role="group" aria-label="Быстрое добавление">
-          <button type="button" data-add="100">+100</button>
-          <button type="button" data-add="500">+500</button>
-          <button type="button" data-add="1000">+1000</button>
-        </div>
-      </article>
-
-      <article class="hero-card">
+        <div class="draft-line">
         <div class="hero-top">
           <span class="hero-kicker" id="earningsCaption">Итого за смену</span>
           <span class="chip chip-light hidden" id="holidayChip"><svg><use href="#i-star"/></svg>Праздник</span>
         </div>
         <div class="hero-value num" id="shiftTotal">0 ₽</div>
-        <small id="shiftDetails"></small>
-      </article>
 
-      <details class="shift-options"><summary>Параметры смены</summary>
+        </div>
+
+      <button class="btn btn-primary btn-lg" id="saveShiftBtn"><span>Сохранить смену</span></button>
+      <div class="save-note" id="saveNote" aria-live="polite"></div>
+
+      </article>
+      <details class="shift-options"><summary>Быстрый ввод и параметры смены</summary>
+        <div id="todayLabel"></div><p id="greetingMessage" class="greeting-message"></p>
+        <small id="shiftDetails"></small>
+        <div class="quick-row" role="group" aria-label="Быстрое добавление">
+          <button type="button" data-add="100">+100</button>
+          <button type="button" data-add="500">+500</button>
+          <button type="button" data-add="1000">+1000</button>
+        </div>
       <label class="card toggle-card" id="holidayCard">
         <span class="toggle-icon" aria-hidden="true"><svg><use href="#i-star"/></svg></span>
         <span class="toggle-copy"><b>Праздничная смена</b><small>Ставка <strong class="num" id="holidayRateLabel">4 700,46 ₽</strong> вместо обычной</small></span>
@@ -151,9 +155,6 @@
       </label>
 
       </details>
-      <button class="btn btn-primary btn-lg" id="saveShiftBtn"><span>Сохранить смену</span><svg><use href="#i-arrow-r"/></svg></button>
-      <div class="save-note" id="saveNote" aria-live="polite"></div>
-
       <details class="rate-details"><summary>Тарифы расчёта</summary>
       <div class="grid-2">
         <article class="card stat"><span>За 1 чехол</span><strong class="num" id="perCase">1,75 ₽</strong></article>

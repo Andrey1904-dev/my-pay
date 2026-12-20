@@ -1,6 +1,6 @@
 import { renderGreeting, greetingWorkDay } from './greeting.js';
 import { accountId } from './cloud.js';
-import { earnedNet, netMoney, NET_ESTIMATE, TAX_NOTE } from "../../supabase/functions/_shared/mypay.ts";
+import { earnedNet, netMoney, TAX_NOTE } from "../../supabase/functions/_shared/mypay.ts";
 import { workNow, monthPrefix } from './utils.js';
 // Главный экран и сводка месяца.
 import { updateProfileUI } from './profile.js';
@@ -35,7 +35,7 @@ export function updateHome() {
   const shift = preview || savedShift;
   $("holidayInput").disabled = !!savedShift;
   $("earningsCaption").textContent = !preview ? "Нет тарифа · сохранено" :
-    savedShift && !state.homeDirty ? "Внесено за смену" : "Предварительно · не сохранено";
+    savedShift && !state.homeDirty ? "Внесено за смену" : "Черновик · не сохранён";
   $("shiftTotal").textContent = netMoney(shift.total);
   $("shiftDetails").textContent = details(shift);
   $("casesInput").style.width = Math.max(1, String(cases).length) + "ch";
@@ -46,7 +46,7 @@ export function updateHome() {
   $("holidayRateLabel").textContent = money(savedShift?.holiday ? savedShift.base : fixedPreview(true));
   const now = workNow();
   const badge = $("todayBadge"), work = isWork(now);
-  badge.textContent = work ? "Работа" : savedShift ? "Выходной · смена внесена" : "Выходной"; badge.classList.toggle("is-work", work);
+  badge.textContent = work ? "Сегодня рабочий день" : savedShift ? "Выходной · смена внесена" : "Сегодня выходной"; badge.classList.toggle("is-work", work);
   const saved = state.shifts[todayKey()];
   $("saveNote").textContent = state.homeDirty ? "Есть несохранённые изменения" : saved ? `Смена за сегодня сохранена: ${netMoney(saved.total)}` : "";
   updateNextShiftCard();
@@ -58,10 +58,10 @@ export function updateHomeDashboard() {
   const es = earnedEntries(now), sum = monthSum(es), cases = es.reduce((a, v) => a + num(v.cases), 0);
   const income = earnedNet(sum, state.extra.slips?.[monthPrefix(now).slice(0,7)]);
   const forecast = monthForecast(now);
-  $("homeIncomeLabel").textContent = income.label;
+  $("homeIncomeLabel").textContent = income.actual ? income.label : "Доход на руки";
   $("homeMonthTotal").textContent = money(income.amount);
   $("homeForecast").textContent = forecast === null ? "После первой смены" : netMoney(forecast);
-  $("homeForecastLabel").textContent = forecast === null ? "" : NET_ESTIMATE;
+  $("homeForecastLabel").textContent = income.actual ? "Прогноз и смены · оценка после НДФЛ 13%" : "Оценка после НДФЛ 13%";
   $("homeTaxNote").textContent = TAX_NOTE;
   $("homeMonthShifts").textContent = integer(es.length);
   $("homeMonthShiftsUnit").textContent = plural(es.length, "смена", "смены", "смен");
@@ -75,21 +75,20 @@ export function updateNextShiftCard() {
   const now = workNow(), minutes = now.getHours() * 60 + now.getMinutes();
   if (greetingWorkDay(now) && minutes >= WORK_START_MIN && minutes < WORK_END_MIN) {
     const left = WORK_END_MIN - minutes, h = Math.floor(left / 60), m = left % 60;
-    card.classList.add("current-shift"); kicker.textContent = "Смена идёт";
+    card.classList.add("current-shift"); kicker.textContent = "Смена идёт ·";
     $("nextShiftDate").textContent = `До конца ${h} ч ${pad2(m)} мин`;
     $("nextShiftMeta").textContent = "Рабочее время 08:00–19:00";
     progress.classList.remove("hidden");
     $("shiftProgressBar").style.width = Math.round((minutes - WORK_START_MIN) / (WORK_END_MIN - WORK_START_MIN) * 100) + "%";
     return;
   }
-  card.classList.remove("current-shift"); progress.classList.add("hidden"); kicker.textContent = "Ближайшая смена";
-  if (greetingWorkDay(now) && minutes < WORK_START_MIN) { $("nextShiftDate").textContent = "Сегодня"; $("nextShiftMeta").textContent = "Начало в 08:00"; return; }
+  card.classList.remove("current-shift"); progress.classList.add("hidden"); kicker.textContent = "Следующая смена ·";
+  if (greetingWorkDay(now) && minutes < WORK_START_MIN) { $("nextShiftDate").textContent = "Сегодня"; $("nextShiftMeta").textContent = "08:00"; return; }
   const d = new Date(now); d.setDate(d.getDate() + 1);
   for (let i = 0; i < 366; i++) {
     if (greetingWorkDay(d)) {
-      const diff = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000);
-      $("nextShiftDate").textContent = diff === 1 ? "Завтра" : dateText(d, { weekday: "long", day: "numeric", month: "long" });
-      $("nextShiftMeta").textContent = diff === 1 ? "Начало в 08:00" : `Через ${diff} ${plural(diff, "день", "дня", "дней")} · в 08:00`;
+      $("nextShiftDate").textContent = dateText(d, { day: "numeric", month: "long" });
+      $("nextShiftMeta").textContent = "08:00";
       return;
     }
     d.setDate(d.getDate() + 1);

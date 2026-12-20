@@ -635,7 +635,7 @@ test("Один набор смен в собранном PWA и обработч
   t.after(() => app.close());
   const api = app.MyPay;
   const text = id => app.text(id).replaceAll("\u00a0"," ");
-  assert.match(text("earningsCaption"), /Предварительно/);
+  assert.match(text("earningsCaption"), /Черновик/);
   assert.equal(text("monthTotal"), "0 ₽");
   for (const r of rows) {
     const shift = api.makeShift(r.cases, false);
@@ -771,7 +771,8 @@ test("Декабрь и январь: сайт, /month и /forecast раздел
   app.window.__testNow="2026-12-31T19:00:00Z";
   app.document.dispatchEvent(new app.window.Event("visibilitychange"));
   assert.equal(app.text("homeMonthTotal"),"84 918,96 ₽");
-  assert.match(app.text("homeIncomeLabel"),/оценка при 13%/);
+  assert.equal(app.text("homeIncomeLabel"),"Доход на руки");
+  assert.match(app.text("homeForecastLabel"),/Оценка после НДФЛ 13%/);
   await verify(new Date(app.window.__testNow));
   app.input("slip-gross",90000);
   app.input("slip-withheld",0);

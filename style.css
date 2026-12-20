@@ -785,3 +785,63 @@ body.rose {
 .rose .quick-row { display: flex; }
 .rose .quick-row button { flex: 1 1 0; }
 .rose .day.saved .tiny { background: var(--on-inverse); }
+
+/* Смена */
+.rose .content:has(#homeScreen.active) .topbar { justify-content: flex-end; padding-top: 40px; }
+.rose .content:has(#homeScreen.active) .brand { display: none; }
+#homeScreen .page-head { padding: 0 52px 0 6px; }
+.home-brand { font-size: 17px; font-weight: 800; letter-spacing: .05em; }
+#homeScreen .page-head h1 { font-size: 30px; margin-top: 9px; }
+.rose #homeScreen #nextShiftCard { display: grid; grid-template-columns: 19px 1fr; gap: 10px 9px; margin: 15px 3px 4px; }
+#homeScreen #todayBadge { grid-column: 1/-1; border-radius: 14px; padding: 10px 14px; font-size: 14px; font-weight: 700; }
+#homeScreen #todayBadge::before { background: currentColor; }
+#nextShiftCard > svg { width: 18px; height: 18px; margin-left: 6px; color: var(--muted); }
+.rose #homeScreen #nextShiftCard .shift-copy { justify-content: flex-start; text-align: left; gap: 2px 5px; padding-left: 4px; }
+#homeScreen #nextShiftCard .shift-copy :is(b, small, .eyebrow) { display: inline; text-transform: none; color: var(--ink-2); font: 500 13px/1.35 system-ui; letter-spacing: 0; }
+#homeScreen .income-overview {
+  border-radius: 22px; padding: 18px 20px 11px; border-color: #78405a;
+  background:
+    linear-gradient(147deg,transparent 62%,#f8558844 70%,#ff719eac 72%,#d33e7540 75%,transparent 81%),
+    radial-gradient(ellipse 30% 87% at 69% -24%,#ff608f 0%,#d3406877 42%,transparent 85%),
+    radial-gradient(ellipse 90% 110% at 98% 30%,#843551,transparent 78%),
+    linear-gradient(120deg,#251521,#461f30 64%,#28141f);
+}
+#homeScreen .month-summary { font-size: 23px; font-weight: 750; }
+#homeScreen .month-count { font-size: 13px; padding: 6px 10px; border-radius: 12px; background: #ffffff21; }
+#homeScreen .income-card:first-of-type { margin: 14px 0 20px; }
+#homeScreen #homeMonthTotal { font-size: clamp(32px, 11vw, 52px); }
+#homeIncomeLabel { font-size: 14px; }
+#homeScreen .income-card:last-of-type { padding-top: 11px; border-color: #ffffff36; }
+#homeScreen #forecastTitle { font-size: 16px; }
+#homeScreen #homeForecast { color: white; font-size: 21px; }
+#homeScreen .month-details summary { justify-content: flex-start; margin-top: 6px; gap: 8px; }
+#homeScreen .month-details summary::before { content: "ⓘ"; font-size: 16px; }
+#homeScreen .month-details summary::after { margin-left: auto; }
+#homeScreen .cases-card { margin-top: 16px; border: 1px solid var(--line); border-radius: 22px; padding: 16px; }
+#homeScreen .cases-card .section-label { text-align: left; color: var(--ink); font-size: 20px; }
+#homeScreen .step-btn { order: 0; }
+#homeScreen .cases-field { flex-direction: row; gap: 8px; justify-content: start; }
+#homeScreen .cases-field input { font-size: 38px; text-align: left; }
+#homeScreen .cases-field span { font: 500 14px system-ui; }
+.draft-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 10px 0 15px; color: var(--muted); }
+#homeScreen .draft-line #shiftTotal { order: -1; margin: 0; font-size: 14px; letter-spacing: 0; font-weight: 600; }
+.draft-line .hero-top { justify-content: start; gap: 4px; }
+.draft-line .hero-top::before { content: "·"; }
+#homeScreen #saveShiftBtn { min-height: 48px; }
+#homeScreen #saveNote:empty { display: none; }
+#homeScreen .shift-options { margin-top: 8px; }
+@media (max-width: 360px), (max-height: 750px) {
+  #homeScreen .income-overview, #homeScreen .cases-card { padding: 12px 14px; }
+  #homeScreen .income-card:first-of-type { margin: 7px 0 10px; }
+  #homeScreen .month-summary { font-size: 19px; }
+  #homeScreen .cases-card .section-label { margin-bottom: 5px !important; }
+  #homeScreen .draft-line { margin: 6px 0 10px; }
+}
+@media (max-height: 700px) {
+  #homeScreen .page-head h1 { margin-top: 2px; font-size: 26px; }
+  .rose .content:has(#homeScreen.active) .topbar { padding-top: 24px; }
+  .rose #homeScreen #nextShiftCard { margin: 8px 3px 0; gap: 6px; }
+  #homeScreen .cases-card { margin-top: 9px; }
+  #homeScreen #homeMonthTotal { font-size: 32px; }
+  #homeScreen .month-details summary { margin-top: 1px; }
+}
