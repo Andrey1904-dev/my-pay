@@ -336,7 +336,7 @@
     displayName: "",
     workdayOverrides: {},
     shiftMeta: {},
-    theme: "dark",
+    theme: "rose",
     undo: null
   };
   var WORK_START_MIN2 = 8 * 60;
@@ -382,7 +382,7 @@
     }]));
     out.displayName = typeof out.displayName === "string" ? out.displayName.replace(/\s+/gu, " ").trim().slice(0, 80) : "";
     out.workdayOverrides = Object.fromEntries(Object.entries(out.workdayOverrides && typeof out.workdayOverrides === "object" ? out.workdayOverrides : {}).filter(([date, value]) => isDateKey(date) && typeof value === "boolean"));
-    out.theme = ["system", "light", "dark"].includes(out.theme) ? out.theme : "system";
+    out.theme = ["rose", "system", "light", "dark"].includes(out.theme) ? out.theme : "system";
     return out;
   }
   var state = {
@@ -1221,16 +1221,17 @@
   // src/app/theme.js
   function applyTheme() {
     const t = state.extra.theme || "system";
-    const dark = t === "dark" || t === "system" && !!window.matchMedia?.("(prefers-color-scheme: dark)").matches;
+    document.body.classList.toggle("rose", t === "rose");
+    const dark = t === "rose" || t === "dark" || t === "system" && !!window.matchMedia?.("(prefers-color-scheme: dark)").matches;
     document.body.classList.toggle("dark", dark);
     const status = $("themeStatus");
-    if (status) status.textContent = t === "system" ? "\u041A\u0430\u043A \u0432 \u0441\u0438\u0441\u0442\u0435\u043C\u0435" : t === "dark" ? "\u0422\u0451\u043C\u043D\u0430\u044F" : "\u0421\u0432\u0435\u0442\u043B\u0430\u044F";
+    if (status) status.textContent = t === "rose" ? "\u0420\u043E\u0437\u043E\u0432\u0430\u044F" : t === "system" ? "\u041A\u0430\u043A \u0432 \u0441\u0438\u0441\u0442\u0435\u043C\u0435" : t === "dark" ? "\u0422\u0451\u043C\u043D\u0430\u044F" : "\u0421\u0432\u0435\u0442\u043B\u0430\u044F";
     const themeIcon = $("themeBtn")?.querySelector("use");
     if (themeIcon) themeIcon.setAttribute("href", dark ? "#i-sun" : "#i-moon");
-    document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute("content", dark ? "#101214" : "#f3f2ef"));
+    document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute("content", t === "rose" ? "#110f13" : dark ? "#101214" : "#f3f2ef"));
   }
   function cycleTheme() {
-    const order = ["system", "light", "dark"], i = order.indexOf(state.extra.theme || "system");
+    const order = ["rose", "system", "light", "dark"], i = order.indexOf(state.extra.theme || "system");
     state.extra.theme = order[(i + 1) % order.length];
     save();
     applyTheme();
@@ -2074,7 +2075,7 @@
   }
 
   // src/app/config.js
-  var APP_VERSION = "1.16";
+  var APP_VERSION = "1.17";
   var CACHE_VERSION = "my-pay-v" + APP_VERSION;
 
   // src/app/backup.js
@@ -2243,6 +2244,7 @@
       renderStats();
       renderInsights();
     }
+    document.querySelector(".content").scrollTop = 0;
     window.scrollTo({ top: 0, behavior: "instant" in window ? "instant" : "auto" });
   }
   function markHomeDirty() {

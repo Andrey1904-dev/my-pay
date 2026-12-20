@@ -15,13 +15,14 @@
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon-192.png">
   <title>Моя смена · CASE.PLACE SALARY</title>
-  <link rel="stylesheet" href="style.css?v=1.16">
+  <link rel="stylesheet" href="style.css?v=1.17">
 </head>
 <body>
 <script>
 try {
-  const theme = JSON.parse(localStorage.getItem("myPayExtra") || "{}").theme || "dark";
-  document.body.classList.toggle("dark", theme === "dark" || (theme === "system" && matchMedia("(prefers-color-scheme: dark)").matches));
+  const theme = JSON.parse(localStorage.getItem("myPayExtra") || "{}").theme || "rose";
+  document.body.classList.toggle("rose", theme === "rose");
+  document.body.classList.toggle("dark", theme === "rose" || theme === "dark" || (theme === "system" && matchMedia("(prefers-color-scheme: dark)").matches));
 } catch { document.body.classList.add("dark"); }
 </script>
 <svg class="sprite" aria-hidden="true" focusable="false">
@@ -72,18 +73,19 @@ try {
 </svg>
 
 <div class="app" id="app">
+  <main class="content">
   <header class="topbar">
     <div class="brand">
       <div class="brand-mark" aria-hidden="true">₽</div>
       <div class="brand-text">
-        <div class="brand-title">CASE.PLACE <span>SALARY</span> <span class="brand-version" id="brandVersion">V1.16</span></div>
+        <div class="brand-title">CASE.PLACE <span>SALARY</span> <span class="brand-version" id="brandVersion">V1.17</span></div>
         <div class="brand-subtitle">Смены · чехлы · заработок</div>
       </div>
     </div>
     <button class="icon-btn" id="settingsBtn" aria-label="Настройки расчёта" title="Настройки"><svg><use href="#i-sliders"/></svg></button>
   </header>
 
-  <main class="content">
+
     <!-- ================= СМЕНА ================= -->
     <section class="screen active" id="homeScreen" aria-labelledby="greetingTitle">
       <div class="page-head">
@@ -92,10 +94,11 @@ try {
           <h1 id="greetingTitle">Привет ❤️</h1>
           <p class="greeting-message" id="greetingMessage" aria-live="polite"></p>
         </div>
-        <span class="status-pill" id="todayBadge">—</span>
+
       </div>
 
       <article class="card shift-card" id="nextShiftCard">
+        <span class="status-pill" id="todayBadge">—</span>
         <div class="shift-icon" aria-hidden="true"><svg><use href="#i-clock"/></svg></div>
         <div class="shift-copy">
           <span class="eyebrow" id="nextShiftKicker">Ближайшая смена</span>
@@ -115,21 +118,11 @@ try {
           <h2 id="forecastTitle">Прогноз</h2>
           <div><span id="homeForecastLabel"></span><strong id="homeForecast"></strong></div>
         </article>
-        <small class="tax-note" id="homeTaxNote"></small>
-        <details class="month-details"><summary>Подробнее</summary><div class="snapshot-stats">
+        <details class="month-details"><summary>Подробнее</summary><small class="tax-note" id="homeTaxNote"></small><div class="snapshot-stats">
           <div><b class="num" id="homeMonthCases">0</b><span>чехлов</span></div>
           <div><b class="num" id="homeAvgShift">0 ₽</b><span>за смену после НДФЛ · оценка</span></div>
         </div></details>
       </section>
-
-      <article class="hero-card">
-        <div class="hero-top">
-          <span class="hero-kicker" id="earningsCaption">Итого за смену</span>
-          <span class="chip chip-light hidden" id="holidayChip"><svg><use href="#i-star"/></svg>Праздник</span>
-        </div>
-        <div class="hero-value num" id="shiftTotal">0 ₽</div>
-        <small id="shiftDetails"></small>
-      </article>
 
       <article class="card cases-card">
         <h2 class="section-label">Упаковано за сегодня</h2>
@@ -149,17 +142,26 @@ try {
         </div>
       </article>
 
-      <details class="shift-options"><summary>Параметры смены и сохранение</summary>
+      <article class="hero-card">
+        <div class="hero-top">
+          <span class="hero-kicker" id="earningsCaption">Итого за смену</span>
+          <span class="chip chip-light hidden" id="holidayChip"><svg><use href="#i-star"/></svg>Праздник</span>
+        </div>
+        <div class="hero-value num" id="shiftTotal">0 ₽</div>
+        <small id="shiftDetails"></small>
+      </article>
+
+      <details class="shift-options"><summary>Параметры смены</summary>
       <label class="card toggle-card" id="holidayCard">
         <span class="toggle-icon" aria-hidden="true"><svg><use href="#i-star"/></svg></span>
         <span class="toggle-copy"><b>Праздничная смена</b><small>Ставка <strong class="num" id="holidayRateLabel">4 700,46 ₽</strong> вместо обычной</small></span>
         <span class="switch"><input type="checkbox" id="holidayInput"><i></i></span>
       </label>
 
+      </details>
       <button class="btn btn-primary btn-lg" id="saveShiftBtn"><span>Сохранить смену</span><svg><use href="#i-arrow-r"/></svg></button>
       <div class="save-note" id="saveNote" aria-live="polite"></div>
 
-      </details>
       <details class="rate-details"><summary>Тарифы расчёта</summary>
       <div class="grid-2">
         <article class="card stat"><span>За 1 чехол</span><strong class="num" id="perCase">1,75 ₽</strong></article>
@@ -332,7 +334,7 @@ try {
         <svg><use href="#i-bell"/></svg>
         <div><b>Напоминания о сменах</b><p id="notificationTipText">Разреши уведомления, чтобы приложение напоминало о ближайшей смене.</p><button class="btn-text" id="enableNotificationsBtn">Включить уведомления</button></div>
       </article>
-      <div class="app-footer"><span id="appVersion">V1.16</span> · CASE.PLACE SALARY</div>
+      <div class="app-footer"><span id="appVersion">V1.17</span> · CASE.PLACE SALARY</div>
     </section>
   </main>
 
@@ -512,7 +514,7 @@ try {
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2" crossorigin="anonymous"></script>
-<script src="script.js?v=1.16"></script>
+<script src="script.js?v=1.17"></script>
 <script>
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(() => {}));

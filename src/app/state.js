@@ -10,7 +10,7 @@ export const EXTRA_DEFAULTS = {
   payday: { advanceDay: 23, salaryDay: 8 },
   templates: [{ id: "default", name: "Обычная", cases: 0, hours: 11, bonus: 0, holiday: false }],
   displayName: "", workdayOverrides: {},
-  shiftMeta: {}, theme: "dark", undo: null
+  shiftMeta: {}, theme: "rose", undo: null
 };
 
 export const WORK_START_MIN = 8 * 60;
@@ -49,7 +49,7 @@ export function normalizeExtra(e) {
   }]));
   out.displayName = typeof out.displayName === "string" ? out.displayName.replace(/\s+/gu, ' ').trim().slice(0, 80) : '';
   out.workdayOverrides = Object.fromEntries(Object.entries(out.workdayOverrides && typeof out.workdayOverrides === 'object' ? out.workdayOverrides : {}).filter(([date, value]) => isDateKey(date) && typeof value === 'boolean'));
-  out.theme = ["system", "light", "dark"].includes(out.theme) ? out.theme : "system";
+  out.theme = ["rose", "system", "light", "dark"].includes(out.theme) ? out.theme : "system";
   return out;
 }
 

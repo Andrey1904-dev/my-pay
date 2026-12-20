@@ -24,6 +24,7 @@ export function showScreen(id, { history = true } = {}) {
   document.querySelectorAll(".screen").forEach(x => x.classList.toggle("active", x.id === id));
   if (id === "calendarScreen") renderCalendar();
   if (id === "statsScreen") { renderStats(); renderInsights(); }
+  document.querySelector(".content").scrollTop = 0;
   window.scrollTo({ top: 0, behavior: "instant" in window ? "instant" : "auto" });
 }
 

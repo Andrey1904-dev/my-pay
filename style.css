@@ -687,3 +687,101 @@ body.dark .app { background-image: radial-gradient(ellipse at 12% 10%, #ffffff02
 .net-line { margin-top: 6px; font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .tax-note { display: block; margin-top: 5px; font-size: 12px; line-height: 1.4; color: var(--muted); }
 .tax-note:empty, .net-line:empty { display: none; }
+
+/* Rose — separate surfaces for navigation, editing and monthly totals. */
+body.rose {
+  --bg: #110f13; --surface: #1d191f; --surface-2: #171419; --surface-3: #2c262e;
+  --line: #342d36; --line-strong: #554653;
+  --ink: #fffafd; --ink-2: #dfd4dd; --muted: #b7a9b5;
+  --graphite: var(--surface); --graphite-2: var(--surface-3);
+  --accent: #f9a8d4; --accent-hover: #ffc6e5; --accent-text: #ffbadd;
+  --accent-soft: #382331; --accent-soft-line: #59374a; --accent-glow: #f996c92b;
+  --on-accent: #29121e; --success: var(--accent); --success-soft: var(--accent-soft);
+  --success-text: var(--accent-text); --inverse: #ebcede; --on-inverse: #281620;
+  --berry: radial-gradient(ellipse at 98% 20%, #a638716b, transparent 62%),
+    linear-gradient(118deg, #281c29, #402135 80%, #492037);
+  --edge: clamp(12px, 4vw, 20px);
+  background: var(--bg); padding: 0;
+}
+.rose ::selection { background: #92446a; }
+@media screen {
+  body.rose .app {
+    display: grid; grid-template-rows: minmax(0, 1fr) auto; height: 100dvh;
+    padding: 0 0 calc(10px + env(safe-area-inset-bottom)); background: none;
+  }
+  .rose .content {
+    position: relative; overflow: auto; scrollbar-width: none; scroll-padding-block: 16px;
+    padding: calc(16px + env(safe-area-inset-top)) var(--edge) 18px;
+  }
+  .rose .content::-webkit-scrollbar { display: none; }
+  .rose .bottom-nav {
+    position: static; transform: none; margin: 0 var(--edge); width: auto;
+    border-radius: 22px; box-shadow: 0 -6px 16px #110f1380; padding: 5px;
+  }
+}
+.rose .topbar { justify-content: space-between; padding: 16px var(--edge) 0; }
+.rose .topbar .brand { display: flex; }
+.rose .brand-text { display: none; }
+.rose .brand-mark { width: 42px; height: 42px; flex-basis: 42px; background: var(--accent); color: var(--on-accent); border-radius: 15px; font-size: 24px; box-shadow: none; }
+.rose .page-head { padding: 0 50px; min-height: 46px; }
+.rose .page-head h1 { margin: 1px 0 0; font-size: 23px; line-height: 1.16; }
+.rose .page-head .eyebrow { font: 500 12px/1.5 system-ui; letter-spacing: .01em; text-transform: none; color: var(--muted); }
+.rose .greeting-message { font-size: 12px; line-height: 1.35; min-height: 0; }
+.rose #homeScreen .page-head { position: relative; flex-wrap: wrap; }
+.rose #todayBadge { display: inline-flex; white-space: normal; text-transform: none; letter-spacing: 0; flex-shrink: 1; font-size: 11px; background: var(--accent-soft); color: var(--accent-text); border: none; padding: 6px 10px; }
+.rose #homeScreen #nextShiftCard { margin: 8px 0 0; justify-content: space-between; gap: 6px; min-height: 30px; }
+.rose #nextShiftCard .shift-copy { justify-content: flex-end; text-align: right; }
+.rose .screen > * + * { margin-top: 12px; }
+.rose .income-overview, .rose #statsScreen .hero-card, .rose .profile-card {
+  background: var(--berry); border: 1px solid #663a525e; border-radius: 25px; padding: 18px; box-shadow: inset 0 1px #ffffff08;
+}
+.rose .income-overview { gap: 0; padding-bottom: 9px; }
+.rose .month-summary { align-items: center; color: #fff4fa; font-size: 16px; }
+.rose .month-count { font: 600 12px/1.4 system-ui; padding: 4px 10px; color: #ffe4f2; background: #ffffff10; border-radius: 20px; }
+.rose .income-card { border: none; padding: 0; background: none; box-shadow: none; border-radius: 0; }
+.rose .income-card h2 { font-size: 13px; font-weight: 500; color: #edd9e6; margin: 0; }
+.rose .income-card > div { color: #d7becf; font-size: 11px; }
+.rose .income-card:first-of-type { margin: 13px 0; }
+.rose .income-card:first-of-type > div { flex-direction: column-reverse; gap: 3px; }
+.rose #homeMonthTotal { font-size: clamp(30px,8.6vw,46px); letter-spacing: -.05em; line-height: 1.2; color: white; }
+.rose .income-card:last-of-type { border-top: 1px solid #ffffff20; padding-top: 11px; display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: 8px; }
+.rose .income-card:last-of-type > div { display: contents; }
+.rose #homeForecast { grid-area: 1 / 2; text-align: right; font-size: clamp(16px,4.7vw,21px); color: #ffcae5; }
+.rose #homeForecastLabel { grid-column: 1/-1; }
+.rose .month-details summary, .rose .tax-note { color: #d7becf; font-size: 12px; }
+.rose .month-details .snapshot-stats { margin: 10px 0; }
+.rose .cases-card { padding: 16px; border-radius: 22px 22px 0 0; border-bottom: none; }
+.rose .cases-card .section-label { text-transform: none; color: var(--ink-2); letter-spacing: 0; text-align: center; font-size: 14px; }
+.rose .step-btn[data-step="-100"] { order: -1; }
+.rose .step-btn { width: 48px; height: 48px; flex-basis: 48px; }
+.rose .cases-field { flex-direction: column; justify-content: center; gap: 0; }
+.rose .cases-field input { text-align: center; font-family: inherit; }
+.rose .quick-row button { flex: 1; background: var(--surface-3); color: var(--ink-2); font-family: inherit; }
+.rose #homeScreen .hero-card { margin: 0; border: 1px solid var(--line); background: var(--surface); border-radius: 0 0 22px 22px; padding: 13px 16px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 3px 8px; color: var(--ink-2); }
+.rose #homeScreen .hero-value { margin: 0; font-size: 19px; color: inherit; letter-spacing: -.02em; }
+.rose #earningsCaption { font-size: 12px; letter-spacing: 0; text-transform: none; }
+.rose #shiftDetails { flex-basis: 100%; margin: 0; color: var(--muted); font-size: 11px; }
+.rose .shift-options, .rose #saveShiftBtn, .rose .rate-details { margin-top: 2px; }
+.rose #saveShiftBtn { width: 100%; }
+.rose .rate-details summary { font-size: 12px; }
+.rose .btn-primary { background: var(--accent); color: var(--on-accent); box-shadow: none; border: none; border-radius: 16px; }
+.rose .btn-primary:hover { background: var(--accent-hover); }
+.rose .menu-icon, .rose .toggle-icon { border: none; border-radius: 14px; }
+.rose .day.selected { outline: 2px solid var(--accent); outline-offset: 1px; box-shadow: none; }
+.rose .day.saved.holiday, .rose .bar.best, .rose .track i { background: var(--accent); }
+.rose .selected-card, .rose .forecast-card, .rose .payroll { border-color: var(--accent-soft-line); }
+.rose .payroll summary { border-top: 1px solid var(--line); margin-top: 12px; font-size: 14px; }
+.rose .sheet { background: var(--surface); border-color: var(--line); }
+.rose .field input, .rose .field textarea { border-radius: 14px; background: var(--surface-2); }
+.rose .empty:not(.day) { border-radius: 14px; padding: 16px; background: var(--surface-2); text-align: center; font-weight: 500; }
+.rose :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 360px) {
+  .rose .income-overview { padding: 14px 14px 7px; }
+  .rose .page-head h1 { font-size: 20px; }
+  .rose .nav-item small { font-size: 10px; }
+}
+.rose .status-pill.is-work::before { box-shadow: 0 0 0 3px var(--accent-glow); }
+.rose .switch input:focus-visible + i { outline-color: var(--accent); }
+.rose .quick-row { display: flex; }
+.rose .quick-row button { flex: 1 1 0; }
+.rose .day.saved .tiny { background: var(--on-inverse); }

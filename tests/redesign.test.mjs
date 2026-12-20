@@ -44,3 +44,16 @@ test('browser Back restores the previous section', async () => {
     assert.equal(app.document.querySelector('[aria-current="page"]').dataset.screen,'calendarScreen');
   } finally {app.close();}
 });
+
+test('Rose is the default and an explicit theme survives startup and cycling', () => {
+  for (const theme of [undefined, 'system', 'light', 'dark', 'rose']) {
+    const app = loadApp({extra: {theme}});
+    try {
+      assert.equal(app.MyPay.state.extra.theme, theme ?? 'rose');
+      assert.equal(app.document.body.classList.contains('rose'), !theme || theme === 'rose');
+      assert.equal(app.$('saveShiftBtn').closest('details'), null);
+      for (let i=0; i<4; i++) app.click('themeBtn');
+      assert.equal(JSON.parse(app.window.localStorage.myPayExtra).theme, theme ?? 'rose');
+    } finally { app.close(); }
+  }
+});

@@ -1,11 +1,11 @@
-const CACHE_NAME = "my-pay-v1.16";
+const CACHE_NAME = "my-pay-v1.17";
 const APP_SHELL = [
   "./",
   "./index.html",
   "./app.html",
   "./style.css",
-  "./script.js?v=1.16",
-  "./style.css?v=1.16",
+  "./script.js?v=1.17",
+  "./style.css?v=1.17",
   "./manifest.webmanifest",
   "./icon.svg",
   "./icon-192.png",
