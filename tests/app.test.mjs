@@ -5,6 +5,9 @@ import { test, describe, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { loadApp, key, addDays, tick } from "./helpers/load-app.mjs";
 
+// Calendar fixtures use local Date getters. Match the app’s workday on UTC runners.
+process.env.TZ = "Asia/Yekaterinburg";
+
 const apps = [];
 function open(opts) {
   const app = loadApp(opts);

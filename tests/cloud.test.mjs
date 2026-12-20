@@ -2,6 +2,9 @@ import { test, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadApp, tick, key } from './helpers/load-app.mjs';
 import { createFakeSupabase } from './helpers/fake-supabase.mjs';
+// Calendar fixtures use local Date getters. Match the app’s workday on UTC runners.
+process.env.TZ = "Asia/Yekaterinburg";
+
 const apps = [];
 afterEach(() => { while (apps.length) apps.pop().close(); });
 async function open(backend, opts = {}) {
