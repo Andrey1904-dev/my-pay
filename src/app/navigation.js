@@ -9,7 +9,6 @@ import { $, num } from './utils.js';
 import { closeModal, showToast } from './dialogs.js';
 import { openSettings, saveSettings } from './settings.js';
 import { exportCsv, exportData, importData } from './backup.js';
-import { applyTheme, cycleTheme } from './theme.js';
 import { authAction, backAuth, deleteOwnAccount, logout, oauthSignIn, setAuthMode } from './cloud.js';
 import { openPaydayModal, savePayday } from './payday.js';
 import { openTemplateModal, saveTemplate } from './templates.js';
@@ -62,7 +61,7 @@ export function bindEvents() {
   $("exportBtn").onclick = exportData; $("exportCsvBtn").onclick = exportCsv;
   $("importBtn").onclick = () => $("importFile").click();
   $("importFile").onchange = e => { const f = e.target.files[0]; if (f) importData(f); e.target.value = ""; };
-  $("themeBtn").onclick = cycleTheme; $("undoDeleteBtn").onclick = undoLastDelete; $("logoutBtn").onclick = logout;
+  $("undoDeleteBtn").onclick = undoLastDelete; $("logoutBtn").onclick = logout;
 
   let deferredPrompt = null;
   window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); deferredPrompt = e; });
@@ -86,6 +85,5 @@ export function bindEvents() {
   $("telegramHelpBtn").onclick = () => window.open("https://github.com/Andrey1904-dev/my-pay/blob/main/telegram_bot_setup.md", "_blank", "noopener");
   $("enableNotificationsBtn").onclick = enableNotifications; $("enableNotificationsMenu").onclick = enableNotifications;
 
-  window.matchMedia?.("(prefers-color-scheme: dark)").addEventListener?.("change", () => { if ((state.extra.theme || "system") === "system") applyTheme(); });
   setInterval(() => { if (!state.homeDirty) updateHome(); else { updateNextShiftCard(); renderGreeting(); } }, 60000);
 }

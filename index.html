@@ -3,9 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#f3f2ef" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#101214" media="(prefers-color-scheme: dark)">
-  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#110f13">
+  <meta name="color-scheme" content="dark">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -15,16 +14,9 @@
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
   <title>Моя смена · CASE.PLACE SALARY</title>
-  <link rel="stylesheet" href="style.css?v=1.17">
+  <link rel="stylesheet" href="style.css?v=1.18">
 </head>
-<body>
-<script>
-try {
-  const theme = JSON.parse(localStorage.getItem("myPayExtra") || "{}").theme || "rose";
-  document.body.classList.toggle("rose", theme === "rose");
-  document.body.classList.toggle("dark", theme === "rose" || theme === "dark" || (theme === "system" && matchMedia("(prefers-color-scheme: dark)").matches));
-} catch { document.body.classList.add("dark"); }
-</script>
+<body class="dark rose">
 <svg class="sprite" aria-hidden="true" focusable="false">
   <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"/></symbol>
   <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 9.5h17M8 3v4M16 3v4"/></symbol>
@@ -78,7 +70,7 @@ try {
     <div class="brand">
       <div class="brand-mark" aria-hidden="true">₽</div>
       <div class="brand-text">
-        <div class="brand-title">CASE.PLACE <span>SALARY</span> <span class="brand-version" id="brandVersion">V1.17</span></div>
+        <div class="brand-title">CASE.PLACE <span>SALARY</span> <span class="brand-version" id="brandVersion">V1.18</span></div>
         <div class="brand-subtitle">Смены · чехлы · заработок</div>
       </div>
     </div>
@@ -319,7 +311,6 @@ try {
 
       <div class="section-label">Приложение</div>
       <div class="menu">
-        <button class="menu-item" id="themeBtn"><span class="menu-icon"><svg><use href="#i-moon"/></svg></span><span class="menu-copy"><b>Тема оформления</b><small id="themeStatus">Системная</small></span><svg class="menu-chev"><use href="#i-chev-r"/></svg></button>
         <button class="menu-item" id="installBtn"><span class="menu-icon"><svg><use href="#i-phone"/></svg></span><span class="menu-copy"><b>Добавить на экран телефона</b><small>Работает как отдельное приложение</small></span><svg class="menu-chev"><use href="#i-chev-r"/></svg></button>
         <button class="menu-item" id="logoutBtn"><span class="menu-icon"><svg><use href="#i-logout"/></svg></span><span class="menu-copy"><b>Выйти из аккаунта</b><small>Данные останутся в облаке</small></span><svg class="menu-chev"><use href="#i-chev-r"/></svg></button>
         <a class="menu-item" id="privacyBtn" href="privacy.html" target="_blank" rel="noopener"><span class="menu-icon"><svg><use href="#i-shield"/></svg></span><span class="menu-copy"><b>Конфиденциальность</b><small>Какие данные хранятся и зачем</small></span><svg class="menu-chev"><use href="#i-chev-r"/></svg></a>
@@ -334,7 +325,7 @@ try {
         <svg><use href="#i-bell"/></svg>
         <div><b>Напоминания о сменах</b><p id="notificationTipText">Разреши уведомления, чтобы приложение напоминало о ближайшей смене.</p><button class="btn-text" id="enableNotificationsBtn">Включить уведомления</button></div>
       </article>
-      <div class="app-footer"><span id="appVersion">V1.17</span> · CASE.PLACE SALARY</div>
+      <div class="app-footer"><span id="appVersion">V1.18</span> · CASE.PLACE SALARY</div>
     </section>
   </main>
 
@@ -514,7 +505,7 @@ try {
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2" crossorigin="anonymous"></script>
-<script src="script.js?v=1.17"></script>
+<script src="script.js?v=1.18"></script>
 <script>
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(() => {}));

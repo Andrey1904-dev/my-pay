@@ -1220,23 +1220,7 @@
 
   // src/app/theme.js
   function applyTheme() {
-    const t = state.extra.theme || "system";
-    document.body.classList.toggle("rose", t === "rose");
-    const dark = t === "rose" || t === "dark" || t === "system" && !!window.matchMedia?.("(prefers-color-scheme: dark)").matches;
-    document.body.classList.toggle("dark", dark);
-    const status = $("themeStatus");
-    if (status) status.textContent = t === "rose" ? "\u0420\u043E\u0437\u043E\u0432\u0430\u044F" : t === "system" ? "\u041A\u0430\u043A \u0432 \u0441\u0438\u0441\u0442\u0435\u043C\u0435" : t === "dark" ? "\u0422\u0451\u043C\u043D\u0430\u044F" : "\u0421\u0432\u0435\u0442\u043B\u0430\u044F";
-    const themeIcon = $("themeBtn")?.querySelector("use");
-    if (themeIcon) themeIcon.setAttribute("href", dark ? "#i-sun" : "#i-moon");
-    document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute("content", t === "rose" ? "#110f13" : dark ? "#101214" : "#f3f2ef"));
-  }
-  function cycleTheme() {
-    const order = ["rose", "system", "light", "dark"], i = order.indexOf(state.extra.theme || "system");
-    state.extra.theme = order[(i + 1) % order.length];
-    save();
-    applyTheme();
-    cloudSaveExtra();
-    showToast(`\u0422\u0435\u043C\u0430: ${$("themeStatus").textContent}`);
+    document.body.classList.add("dark", "rose");
   }
 
   // src/app/cloud.js
@@ -2075,7 +2059,7 @@
   }
 
   // src/app/config.js
-  var APP_VERSION = "1.17";
+  var APP_VERSION = "1.18";
   var CACHE_VERSION = "my-pay-v" + APP_VERSION;
 
   // src/app/backup.js
@@ -2305,7 +2289,6 @@
       if (f) importData(f);
       e.target.value = "";
     };
-    $("themeBtn").onclick = cycleTheme;
     $("undoDeleteBtn").onclick = undoLastDelete;
     $("logoutBtn").onclick = logout;
     let deferredPrompt = null;
@@ -2347,9 +2330,6 @@
     $("telegramHelpBtn").onclick = () => window.open("https://github.com/Andrey1904-dev/my-pay/blob/main/telegram_bot_setup.md", "_blank", "noopener");
     $("enableNotificationsBtn").onclick = enableNotifications;
     $("enableNotificationsMenu").onclick = enableNotifications;
-    window.matchMedia?.("(prefers-color-scheme: dark)").addEventListener?.("change", () => {
-      if ((state.extra.theme || "system") === "system") applyTheme();
-    });
     setInterval(() => {
       if (!state.homeDirty) updateHome();
       else {
@@ -2442,7 +2422,6 @@
     goToCurrentMonth,
     openSettings,
     saveSettings,
-    cycleTheme,
     applyTheme,
     showScreen,
     showToast,

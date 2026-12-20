@@ -39,9 +39,9 @@ describe("загрузка и модель", () => {
   test("приложение стартует без ошибок и публикует API", () => {
     const app = open();
     assert.deepEqual(app.errors, []);
-    assert.equal(app.MyPay.version, "1.17");
-    assert.equal(app.text("appVersion"), "V1.17");
-    assert.equal(app.text("brandVersion"), "V1.17", "версия в шапке рядом с названием");
+    assert.equal(app.MyPay.version, "1.18");
+    assert.equal(app.text("appVersion"), "V1.18");
+    assert.equal(app.text("brandVersion"), "V1.18", "версия в шапке рядом с названием");
     assert.match(app.text("brandVersion").trim(), /^V\d+(\.\d+)+$/);
     assert.equal(app.MyPay.cloudAvailable, false, "без SDK — локальный режим");
     assert.match(app.text("cloudNotice"), /локальном режиме/);
@@ -52,15 +52,15 @@ describe("загрузка и модель", () => {
     const fs = await import("node:fs");
     const read = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
     const v = read("src/app/config.js").match(/const APP_VERSION = "([\d.]+)"/)[1];
-    assert.match(read("sw.js"), new RegExp(`CACHE_NAME\\s*=\\s*"my-pay-v${v.replace(".", "\\.")}-cat"`));
+    assert.match(read("sw.js"), new RegExp(`CACHE_NAME\\s*=\\s*"my-pay-v${v.replace(".", "\\.")}"`));
     assert.match(read("index.html"), new RegExp(`script\\.js\\?v=${v.replace(".", "\\.")}"`));
     assert.match(read("sw.js"), new RegExp(`style\\.css\\?v=${v.replace(".", "\\.")}"`));
     assert.match(read("index.html"), new RegExp(`id="brandVersion">V${v.replace(".", "\\.")}<`));
-    assert.equal(v, "1.17");
-    assert.equal(JSON.parse(read("package.json")).version, "1.1.7");
+    assert.equal(v, "1.18");
+    assert.equal(JSON.parse(read("package.json")).version, "1.1.8");
     const lock = JSON.parse(read("package-lock.json"));
-    assert.equal(lock.version, "1.1.7");
-    assert.equal(lock.packages[""].version, "1.1.7");
+    assert.equal(lock.version, "1.1.8");
+    assert.equal(lock.packages[""].version, "1.1.8");
 
   });
 
@@ -425,18 +425,10 @@ describe("настройки, тема, резервные копии", () => {
     assert.match(app.text("shiftTotal"), /2 610/);
   });
 
-  test("тема: system → light → dark, класс body и theme-color", () => {
-    const app = open({ dark: true, extra: { theme: "system" } });
-    assert.equal(app.MyPay.state.extra.theme, "system");
-    assert.ok(app.document.body.classList.contains("dark"), "система тёмная → тёмная");
-    app.MyPay.cycleTheme();
-    assert.equal(app.MyPay.state.extra.theme, "light");
-    assert.ok(!app.document.body.classList.contains("dark"));
-    assert.equal(app.document.querySelector('meta[name="theme-color"]').getAttribute("content"), "#f3f2ef");
-    app.MyPay.cycleTheme();
-    assert.equal(app.MyPay.state.extra.theme, "dark");
-    assert.equal(app.document.querySelector('meta[name="theme-color"]').getAttribute("content"), "#101214");
-    assert.equal(JSON.parse(app.window.localStorage.getItem("myPayExtra")).theme, "dark");
+  test("Системная тема не меняет цвет приложения", () => {
+    const app = open({ dark: false, extra: { theme: "system" } });
+    assert.equal(app.document.querySelector('meta[name="theme-color"]').content, "#110f13");
+    assert.equal(app.MyPay.cycleTheme, undefined);
   });
 
   test("buildBackup → parseBackup круг, мусор отбрасывается", () => {

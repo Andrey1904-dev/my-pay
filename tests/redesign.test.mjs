@@ -45,14 +45,17 @@ test('browser Back restores the previous section', async () => {
   } finally {app.close();}
 });
 
-test('Rose is the default and an explicit theme survives startup and cycling', () => {
+test('Rose overrides legacy preferences without changing stored data', () => {
   for (const theme of [undefined, 'system', 'light', 'dark', 'rose']) {
     const app = loadApp({extra: {theme}});
     try {
       assert.equal(app.MyPay.state.extra.theme, theme ?? 'rose');
-      assert.equal(app.document.body.classList.contains('rose'), !theme || theme === 'rose');
+      assert.equal(app.document.body.classList.contains('rose'), true);
       assert.equal(app.$('saveShiftBtn').closest('details'), null);
-      for (let i=0; i<4; i++) app.click('themeBtn');
+      assert.equal(app.document.getElementById('themeBtn'), null);
+      app.MyPay.state.extra.theme = 'light';
+      app.MyPay.applyTheme();
+      assert.ok(app.document.body.classList.contains('rose'));
       assert.equal(JSON.parse(app.window.localStorage.myPayExtra).theme, theme ?? 'rose');
     } finally { app.close(); }
   }

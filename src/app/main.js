@@ -4,7 +4,6 @@ import { oauthSignIn, deleteOwnAccount, loadQueue, queueCloudOp, flushCloudQueue
 import { saveTemplate, applyTemplateToModal } from './templates.js';
 import { showToast, confirmAction, promptNumber } from './dialogs.js';
 import { showScreen } from './navigation.js';
-import { cycleTheme } from './theme.js';
 import { openSettings, saveSettings } from './settings.js';
 import { renderPaydayStrip, paydayInfo, savePayday } from './payday.js';
 import { renderStats, renderInsights, clearMonth } from './stats.js';
@@ -63,7 +62,7 @@ window.MyPay = {
   normalizeSettings, normalizeExtra, correctLegacyShift, parseBackup, restoreBackup, buildBackup, buildCsv,
   save, renderAll, updateHome, renderCalendar, renderStats, renderInsights, renderPaydayStrip,
   saveHomeShift, openShiftModal, saveModal, deleteShift, undoLastDelete, clearMonth, selectCalendarDate, shiftMonth, goToCurrentMonth,
-  openSettings, saveSettings, cycleTheme, applyTheme, showScreen, showToast, confirmAction, promptNumber,
+  openSettings, saveSettings, applyTheme, showScreen, showToast, confirmAction, promptNumber,
   saveTemplate, applyTemplateToModal, paydayInfo, savePayday, oauthSignIn, deleteOwnAccount,
   loadQueue, queueCloudOp, flushCloudQueue, setAuthMode, backAuth,
   get currentUser() { return currentUser; }, get homeDirty() { return state.homeDirty; }, get cloudAvailable() { return !!db; }
