@@ -521,20 +521,20 @@ describe('итог за смену без inline-действий', () => {
 });
 
 describe('основная клавиатура и восстановленные разделы', () => {
-  test('строго 2×3 кнопки, правильный порядок и настройки Telegram', () => {
+  test('пять кнопок, правильный порядок и настройки Telegram', () => {
     assert.deepEqual(MAIN_KEYBOARD, {
-      keyboard:[[{text:'📦 Сегодня'},{text:'📊 Месяц'},{text:'🔮 Прогноз'}],[{text:'📅 Календарь'},{text:'💸 Расходы'},{text:'⚙️ Ещё'}]],
+      keyboard:[[{text:'📦 Сегодня'},{text:'📊 Месяц'},{text:'🔮 Прогноз'}],[{text:'📅 Календарь'},{text:'⚙️ Ещё'}]],
       resize_keyboard:true,one_time_keyboard:false,is_persistent:true,
     });
-    for (const [text,name] of [['📦 Сегодня','today'],['📊 Месяц','month'],['🔮 Прогноз','forecast'],['📅 Календарь','calendar'],['💸 Расходы','spent'],['⚙️ Ещё','settings']]) assert.deepEqual(parseInput(text),{kind:'command',name,arg:''});
+    for (const [text,name] of [['📦 Сегодня','today'],['📊 Месяц','month'],['🔮 Прогноз','forecast'],['📅 Календарь','calendar'],['⚙️ Ещё','settings']]) assert.deepEqual(parseInput(text),{kind:'command',name,arg:''});
     assert.equal(parseInput('500').kind,'set');
   });
 
-  test('все шесть кнопок открывают свой раздел одним сообщением и не меняют смену/финансы', async () => {
+  test('все пять кнопок открывают свой раздел одним сообщением и не меняют смену/финансы', async () => {
     const b=linkedBackend({user_app_data:[{user_id:USER,payload:{transactions:[{id:'old',type:'expense',date:TODAY,amount:350,category:'Еда',note:'Обед'}],custom:{keep:true}},updated_at:'2026-09-28T00:00:00Z'}]});
     const bot=makeBot(b); await send(bot,'1200');
     const shifts=structuredClone(b.db.shifts),finance=structuredClone(b.db.user_app_data);
-    for (const [text,pattern] of [['📦 Сегодня',/Сегодня · Пн, 28 сентября/],['📊 Месяц',/Средняя смена:/],['🔮 Прогноз',/Уже заработано:[\s\S]*К концу месяца:/],['📅 Календарь',/<pre>/],['💸 Расходы',/Потрачено:[\s\S]*350/],['⚙️ Ещё',/Настройки[\s\S]*\/help/]]) {
+    for (const [text,pattern] of [['📦 Сегодня',/Сегодня · Пн, 28 сентября/],['📊 Месяц',/Средняя смена:/],['🔮 Прогноз',/Уже заработано:[\s\S]*К концу месяца:/],['📅 Календарь',/<pre>/],['⚙️ Ещё',/Настройки[\s\S]*\/help/]]) {
       const before=b.sent().length;
       await send(bot,text);
       assert.equal(b.sent().length,before+1,text);
@@ -579,52 +579,19 @@ describe('основная клавиатура и восстановленны�
     assert.equal(b.db.shifts?.length??0,0);
   });
 
-  test('расходы восстановлены из прежнего payload; явные команды не конфликтуют с количеством', async () => {
-    const payload={transactions:[{id:'old',type:'expense',date:TODAY,amount:100,category:'Еда',note:'Завтрак'}],categories:[{id:'food',name:'Еда',emoji:'🍔',limit:1000}],accounts:[{id:'cash',name:'Наличные',type:'cash',balance:500}],goals:[{id:'keep'}],custom:{untouched:true}};
-    const b=linkedBackend({user_app_data:[{user_id:USER,payload,updated_at:'2026-09-28T00:00:00Z'}]});const bot=makeBot(b);
-    const update=messageUpdate('/expense 350 обед'); update.update_id=123456;
-    await bot(telegramRequest(update));
-    assert.match(b.lastText(),/Записал расход/);
-    assert.equal(b.db.user_app_data[0].payload.transactions.length,2);
-    assert.equal(b.db.shifts?.length??0,0);
-    const sends=b.sent().length;
-    await bot(telegramRequest(update));assert.equal(b.sent().length,sends);
-    await send(bot,'500');assert.equal(b.db.shifts[0].cases,500);
-    await send(bot,'💸 Расходы');assert.match(b.lastText(),/450/);
-    await send(bot,'/delete_expense tg_update_123456');
-    assert.equal(b.db.user_app_data[0].payload.transactions.length,1);
-    await bot(telegramRequest(update));
-    assert.equal(b.db.user_app_data[0].payload.transactions.length,1,'replay after deletion cannot recreate expense');
-    assert.deepEqual(b.db.user_app_data[0].payload.accounts,payload.accounts);
-    assert.deepEqual(b.db.user_app_data[0].payload.goals,payload.goals);
-    assert.deepEqual(b.db.user_app_data[0].payload.custom,payload.custom);
-    await send(bot,'/income 1000 подарок');
-    assert.equal(b.db.user_app_data[0].payload.transactions.at(-1).type,'income');
-    for(const alias of ['/spent','/expenses','/finance']) { await send(bot,alias);assert.match(b.lastText(),/Расходы ·/); }
-  });
-
-  test('финансовый конфликт и ошибка сохранения не перезаписывают данные и не дают успех', async () => {
-    for(const fail of [false,true]) {
-      const b=linkedBackend({user_app_data:[{user_id:USER,payload:{transactions:[],custom:'keep'},updated_at:'2026-09-28T00:00:00Z'}]});
-      const bot=createBotHandler({env:k=>ENV[k],now:()=>NOW,logError:()=>{},fetch:(url,init)=>{
-        if(String(url).includes('/rest/v1/user_app_data')&&init?.method==='PATCH') {
-          if(fail)return Promise.resolve(new Response('error',{status:500}));
-          b.db.user_app_data[0].updated_at='2026-09-28T12:00:00Z';
-        }
-        return b.fetch(url,init);
-      }});
-      await send(bot,'/expense 350 обед');
-      assert.equal(b.db.user_app_data[0].payload.transactions.length,0);
-      assert.doesNotMatch(b.lastText(),/Записал расход/);
-      assert.match(b.lastText(),fail?/Не получилось/:/Ничего не перезаписано/);
+  test('старые кнопки и команды не пишут в БД, число остаётся выработкой', async () => {
+    const b=linkedBackend({user_app_data:[{user_id:USER,payload:{transactions:[{id:'old',type:'expense',amount:100}]}}]});
+    const bot=makeBot(b), before=structuredClone(b.db);
+    for(const text of ['💸 Расходы','Расходы','/spent','/expenses','/finance','/expense@old_bot 350 обед','/income 100','/delete_expense old']){
+      await send(bot,text);
+      assert.deepEqual(b.sent().at(-1).reply_markup,MAIN_KEYBOARD);
+      assert.match(b.lastText(),/Меню обновлено/);
     }
-  });
-
-  test('расходы чужого аккаунта нельзя просмотреть или удалить; HTML экранируется', async () => {
-    const b=linkedBackend({user_app_data:[{user_id:'other',payload:{transactions:[{id:'secret',type:'expense',date:TODAY,amount:999,note:'secret'}]}},{user_id:USER,payload:{transactions:[{id:'own',type:'expense',date:TODAY,amount:10,category:'<b>еда</b>',note:'<i>заметка</i>'}]}}]});const bot=makeBot(b);
-    await send(bot,'💸 Расходы');assert.doesNotMatch(b.lastText(),/secret/);assert.match(b.lastText(),/&lt;b&gt;/);
-    await send(bot,'/delete_expense secret');assert.match(b.lastText(),/не найдена/);
-    assert.equal(b.db.user_app_data[0].payload.transactions.length,1);
+    await bot(telegramRequest(callbackUpdate('v:spent')));
+    assert.deepEqual(b.db,before);
+    await send(bot,'350');
+    assert.equal(b.db.shifts.find(r=>r.work_date===TODAY).cases,350);
+    assert.deepEqual(b.db.user_app_data,before.user_app_data);
   });
 });
 

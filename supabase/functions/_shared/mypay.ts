@@ -275,7 +275,6 @@ const BUTTON_COMMANDS: Record<string, string> = {
   "месяц": "month",
   "прогноз": "forecast",
   "календарь": "calendar",
-  "расходы": "spent",
   "отменить": "undo",
   "помощь": "help",
   "меню": "menu",
@@ -497,7 +496,7 @@ export class Telegram {
 export const MAIN_KEYBOARD = {
   keyboard: [
     [{ text: "📦 Сегодня" }, { text: "📊 Месяц" }, { text: "🔮 Прогноз" }],
-    [{ text: "📅 Календарь" }, { text: "💸 Расходы" }, { text: "⚙️ Ещё" }],
+    [{ text: "📅 Календарь" }, { text: "⚙️ Ещё" }],
   ],
   resize_keyboard: true,
   one_time_keyboard: false,
@@ -509,10 +508,6 @@ export const BOT_COMMANDS = [
   { command: "month", description: "📊 Итоги месяца" },
   { command: "forecast", description: "🔮 Прогноз до конца месяца" },
   { command: "calendar", description: "📅 Календарь смен" },
-  { command: "spent", description: "💸 Расходы за месяц" },
-  { command: "expense", description: "Добавить расход: /expense 350 обед" },
-  { command: "income", description: "Добавить доход: /income 1000 подарок" },
-  { command: "delete_expense", description: "Удалить операцию по её ID" },
   { command: "undo", description: "Как исправить итог смены" },
   { command: "holiday", description: "Где изменить праздничную ставку" },
   { command: "settings", description: "⚙️ Настройки и напоминания" },

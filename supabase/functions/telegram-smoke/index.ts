@@ -105,7 +105,7 @@ Deno.serve(async req => {
     const count = await db.select("shifts", `user_id=eq.${userId}&select=*`);
     assert(count.length === 1, "one shared Supabase row, no duplicate shifts");
     assert(messages.every(m => JSON.stringify(m.reply_markup) === JSON.stringify(MAIN_KEYBOARD)), "saved totals keep the six-button keyboard without inline actions");
-    for (const [label, needle] of [["📦 Сегодня", "Сегодня"], ["📊 Месяц", "Заработано"], ["🔮 Прогноз", "Уже заработано"], ["📅 Календарь", "<pre>"], ["💸 Расходы", "Расходы ·"], ["⚙️ Ещё", "Настройки"]]) {
+    for (const [label, needle] of [["📦 Сегодня", "Сегодня"], ["📊 Месяц", "Заработано"], ["🔮 Прогноз", "Уже заработано"], ["📅 Календарь", "<pre>"], ["⚙️ Ещё", "Настройки"]]) {
       const before = messages.length;
       await send(label);
       assert(messages.length === before + 1 && messages.at(-1)!.text.includes(needle) && (label.includes("Календарь") || JSON.stringify(messages.at(-1)!.reply_markup) === JSON.stringify(MAIN_KEYBOARD)), `section ${label} opens once with main keyboard`);
@@ -116,16 +116,6 @@ Deno.serve(async req => {
     const month = previousMonth.toISOString().slice(0, 7);
     await bot(post({ update_id: updateId++, callback_query: { id: "smoke-calendar", from: { id: chatId }, data: `cal:${month}`, message: { message_id: 1, chat: { id: chatId, type: "private" } } } }));
     assert(edits.at(-1)?.text?.includes("<pre>"), "calendar callback renders existing grid");
-    const expense = await send("/expense 350 обед");
-    const finance = () => db.one<{ payload: { transactions: { id: string; amount: number }[] } }>("user_app_data", `user_id=eq.${userId}&select=payload`);
-    assert((await finance())?.payload.transactions[0]?.amount === 350, "explicit expense command saves test ledger");
-    const beforeReplay = messages.length;
-    await bot(post(expense));
-    assert(messages.length === beforeReplay && (await finance())?.payload.transactions.length === 1, "expense update replay is silent and idempotent");
-    await send("💸 Расходы");
-    assert(messages.at(-1)?.text.includes("350"), "expense view reads shared payload");
-    await send(`/delete_expense tg_update_${expense.update_id}`);
-    assert((await finance())?.payload.transactions.length === 0, "explicit expense deletion affects test account only");
     await db.insert("telegram_preferences", { user_id: userId, chat_id: chatId, enabled: true, reminder_hour: 21 });
     const reminder = createRemindersHandler({ env, fetch: interceptedFetch, now: () => new Date(`${date}T14:05:00Z`) });
     const remind = () => new Request(`${url}/functions/v1/telegram-reminders`, { method: "POST", headers: { authorization: `Bearer ${serviceKey}` } });

@@ -2,7 +2,6 @@
 // Вся логика вынесена в createBotHandler, чтобы её можно было тестировать без Deno:
 // окружение, fetch и «сейчас» передаются снаружи.
 //
-import { manageFinance, payloadCategories, monthTransactions, sumAmount, type ExtraPayload } from "../_shared/telegram-finance.ts";
 import { shiftComparisonText } from "../_shared/shift-comparison.ts";
 import { selectJoke } from "../_shared/telegram-jokes.ts";
 
@@ -80,9 +79,7 @@ export const HELP_TEXT = [
   "Это итог за сегодня по Екатеринбургу. Новое число заменяет прежнее, а не прибавляется.",
   "Проверь большие числа перед отправкой: значения выше 20 000 не сохраняются.", "",
   "/today — сегодня · /month — месяц · /forecast — прогноз",
-  "/calendar — календарь · /spent — расходы · /last — последняя смена",
-  "/expense 350 обед — расход · /income 1000 подарок — доход",
-  "/delete_expense ID — удалить операцию (ID указан в расходах)",
+  "/calendar — календарь · /last — последняя смена",
   "/settings — настройки · /notify_on и /notify_off — напоминания",
   "/unlink — отвязать аккаунт · /help — справка", "",
   `Основные разделы — на клавиатуре внизу. Праздничные смены и настройки: ${APP_URL}`,
@@ -165,6 +162,11 @@ class BotContext {
     const chatId = msg.chat.id;
     const text = (msg.text || "").trim();
     if (!text) return;
+    // Retired keyboard inputs must not touch the event log or last_seen_at.
+    if (/^(?:💸\s*)?расходы$|^\/(?:spent|expenses?|finance|income|delete_expense)(?:@\w+)?(?:\s|$)/iu.test(text)) {
+      await this.tg.sendMessage(chatId, "Меню обновлено. Выбери раздел на клавиатуре.");
+      return;
+    }
 
     const link = await this.db.one<LinkRow>("telegram_links", `chat_id=eq.${chatId}&select=user_id,chat_id,username,first_name`);
     await this.logEvent(link?.user_id ?? null, chatId, "in", text);
@@ -187,7 +189,7 @@ class BotContext {
 
     switch (parsed.kind) {
       case "command":
-        await this.handleCommand(link, parsed.name, settings, parsed.arg, updateId);
+        await this.handleCommand(link, parsed.name, settings, parsed.arg);
         return;
       case "set":
         await this.handleCases(link, parsed.cases, settings, updateId);
@@ -251,7 +253,7 @@ class BotContext {
         );
   }
 
-  async handleCommand(link: LinkRow, name: string, settings: Settings, arg = "", updateId = 0) {
+  async handleCommand(link: LinkRow, name: string, settings: Settings, arg = "") {
     const chatId = link.chat_id;
     const today = this.todayKey();
     const requestedMonth = /^cal_([0-9]{4})_(0[1-9]|1[0-2])$/.exec(name);
@@ -284,16 +286,6 @@ class BotContext {
         await this.sendCard(link, await this.calendarCard(link, settings, month));
         return;
       }
-      case "spent":
-      case "expenses":
-      case "finance":
-        await this.sendCard(link, await this.spentCard(link, settings));
-        return;
-      case "expense":
-      case "income":
-      case "delete_expense":
-        await this.handleFinance(link, name, arg, updateId);
-        return;
       case "last": {
         const last = await this.db.one<ShiftRow>("shifts", `user_id=eq.${link.user_id}&work_date=lte.${today}&order=work_date.desc&select=*`);
         if (!last) {
@@ -382,6 +374,10 @@ class BotContext {
     const cq = update.callback_query!;
     if (cq.message?.chat.type !== "private") return;
     const chatId = cq.message.chat.id;
+    if (cq.data === "v:spent") {
+      await this.tg.answerCallbackQuery(cq.id, "Раздел больше недоступен.");
+      return;
+    }
     const messageId = cq.message.message_id;
     const link = await this.db.one<LinkRow>("telegram_links", `chat_id=eq.${chatId}&select=user_id,chat_id,username,first_name`);
     if (!link) { await this.tg.answerCallbackQuery(cq.id, "Сначала привяжи аккаунт через /start"); return; }
@@ -397,7 +393,6 @@ class BotContext {
         case "month": card = await this.monthCard(link, settings); break;
         case "forecast": card = await this.forecastCard(link, settings); break;
         case "calendar": card = await this.calendarCard(link, settings, monthKeyOf(this.todayKey())); break;
-        case "spent": card = await this.spentCard(link, settings); break;
         case "settings": card = await this.menuCard(link, settings); break;
         case "help": card = { text: HELP_TEXT }; break;
       }
@@ -467,8 +462,7 @@ class BotContext {
   async loadSlip(user: string, month: string) {
     const payload = await this.loadPayload(user).catch(() => null);
     if (!payload) return null;
-    const slips = payload.slips as Record<string, Slip> | undefined;
-    return slips?.[month] ?? {};
+    return payload.slips?.[month] ?? {};
   }
 
   monthText(rows: ShiftRow[], settings: Settings, today: string, slip?: Slip): string {
@@ -552,52 +546,6 @@ class BotContext {
     };
   }
 
-  async spentCard(link: LinkRow, settings: Settings): Promise<Card> {
-    const today = this.todayKey();
-    const monthPrefix = monthKeyOf(today);
-    const payload = await this.loadPayload(link.user_id);
-    const categories = payloadCategories(payload);
-    const expenses = monthTransactions(payload, monthPrefix, "expense");
-    const income = monthTransactions(payload, monthPrefix, "income");
-    const rows = await this.loadMonth(link.user_id, today);
-    const slip = (payload.slips as Record<string, Slip> | undefined)?.[monthPrefix];
-    const {amount: earned, label} = earnedNet(summarizeMonth(rows, today, settings).total, slip);
-    const spent = sumAmount(expenses);
-    const { daysInMonth } = monthRange(today);
-    const remainingDays = Math.max(1, daysInMonth - Number(today.slice(8, 10)) + 1);
-    const free = earned - spent;
-    const lines = [
-      `💸 <b>Расходы · ${monthNameRu(today)}</b>`,
-      "",
-      `Потрачено: <b>${money(spent)}</b>${earned > 0 ? ` из ${money(earned)} (${label})` : ""}${income.length ? ` · доходы ${money(sumAmount(income))}` : ""}`,
-      free >= 0 ? `Свободно: <b>${money(free)}</b> · ≈ ${money(free / remainingDays)} в день до конца месяца` : `⚠️ Перерасход: <b>−${money(-free)}</b>`,
-    ];
-    if (expenses.length) {
-      const byCat = new Map<string, number>();
-      for (const t of expenses) byCat.set(t.category || "Другое", (byCat.get(t.category || "Другое") || 0) + Math.max(0, Number(t.amount) || 0));
-      const top = [...byCat.entries()].sort((a, b) => b[1] - a[1]).slice(0, 7);
-      lines.push("");
-      for (const [name, sum] of top) {
-        const cat = categories.find((c) => c.name === name);
-        const emoji = cat?.emoji || "🏷️";
-        if (cat && cat.limit > 0) {
-          const pct = Math.round(sum / cat.limit * 100);
-          lines.push(`${escapeHtml(emoji)} ${escapeHtml(name)} — <b>${money(sum)}</b> из ${money(cat.limit)}${pct >= 100 ? " ⚠️" : ""}`);
-          lines.push(`${bar(sum / cat.limit)} ${pct}%`);
-        } else {
-          lines.push(`${escapeHtml(emoji)} ${escapeHtml(name)} — <b>${money(sum)}</b>`);
-        }
-      }
-      const last = [...expenses].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0)).slice(0, 3);
-      lines.push("", "Последние:");
-      for (const t of last) lines.push(`• ${formatDateRu(t.date, { day: "numeric", month: "short" })} · ${escapeHtml(t.category || "Другое")}${t.note ? ` · ${escapeHtml(t.note)}` : ""} — ${money(t.amount)} · ID <code>${escapeHtml(t.id)}</code>`);
-    } else {
-      lines.push("", "Расходов в этом месяце ещё нет.");
-    }
-    lines.push("", "Добавить: <code>/expense 350 обед</code> · доход: <code>/income 1000 подарок</code>\nУдалить: <code>/delete_expense ID</code>");
-    return { text: lines.join("\n") };
-  }
-
   async menuCard(link: LinkRow, settings: Settings): Promise<Card> {
     const pref = await this.loadPref(link);
     const lines = [
@@ -619,13 +567,8 @@ class BotContext {
     };
   }
 
-  async handleFinance(link: LinkRow, kind: string, arg: string, updateId: number) {
-    const text = await manageFinance(this.db, link.user_id, kind, arg, updateId, this.now());
-    if (text) await this.reply(link.user_id, link.chat_id, text);
-  }
-
-  async loadPayload(userId: string): Promise<ExtraPayload> {
-    return (await this.db.one<{ payload: ExtraPayload }>("user_app_data", `user_id=eq.${userId}&select=payload`))?.payload ?? {};
+  async loadPayload(userId: string): Promise<{ slips?: Record<string, Slip> }> {
+    return (await this.db.one<{ payload: { slips?: Record<string, Slip> } }>("user_app_data", `user_id=eq.${userId}&select=payload`))?.payload ?? {};
   }
 
   // ---------- данные ----------
