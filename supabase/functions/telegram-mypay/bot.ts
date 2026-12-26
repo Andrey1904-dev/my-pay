@@ -501,7 +501,7 @@ class BotContext {
       `Уже заработано: <b>${money(income.amount)}</b>${income.actual ? " · На руки по листку" : ""}`,
       `К концу месяца: <b>≈ ${netMoney(s.forecast)}</b>`,
       "",
-      settings.schedule_start
+      settings.schedule_start || Object.keys(settings.workday_overrides ?? {}).length
         ? `Осталось по графику: ${s.remainingWorkDays} ${plural(s.remainingWorkDays, "смена", "смены", "смен")}`
         : "График не задан",
       `В расчёте за смену: ${netMoney(s.projected)}`,
@@ -519,7 +519,7 @@ class BotContext {
     const earned = rows.filter(r => r.work_date <= today);
     const { total, cases } = summarizeMonth(earned, today, settings);
     let planned = 0;
-    if (settings.schedule_start) {
+    if (settings.schedule_start || Object.keys(settings.workday_overrides ?? {}).length) {
       for (let k = from; k <= to; k = addDays(k, 1)) if (isWorkDay(k, settings) && !saved.has(k) && k >= today) planned++;
     }
     const lines = [
@@ -567,15 +567,16 @@ class BotContext {
     };
   }
 
-  async loadPayload(userId: string): Promise<{ slips?: Record<string, Slip> }> {
-    return (await this.db.one<{ payload: { slips?: Record<string, Slip> } }>("user_app_data", `user_id=eq.${userId}&select=payload`))?.payload ?? {};
+  async loadPayload(userId: string): Promise<{ slips?: Record<string, Slip>; workdayOverrides?: unknown }> {
+    return (await this.db.one<{ payload: { slips?: Record<string, Slip>; workdayOverrides?: unknown } }>("user_app_data", `user_id=eq.${userId}&select=payload`))?.payload ?? {};
   }
 
   // ---------- данные ----------
 
   async loadSettings(userId: string): Promise<Settings> {
     const row = await this.db.one<Partial<Settings>>("settings", `user_id=eq.${userId}&select=base_pay,holiday_pay,case_price,piece_percent,schedule_start`);
-    return normalizeSettings(row ?? DEFAULT_SETTINGS);
+    const payload = await this.loadPayload(userId);
+    return normalizeSettings({ ...(row ?? DEFAULT_SETTINGS), workday_overrides: payload.workdayOverrides });
   }
 
   async loadPref(link: LinkRow): Promise<PrefRow> {

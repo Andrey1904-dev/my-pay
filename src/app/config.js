@@ -1,6 +1,6 @@
 // Версия и управление кэшем.
 
-export const APP_VERSION = "1.19";
+export const APP_VERSION = "1.20";
 
 export const CACHE_VERSION = "my-pay-v" + APP_VERSION;
 

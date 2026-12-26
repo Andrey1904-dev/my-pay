@@ -36,7 +36,8 @@
     holiday_pay: fixedPart(true),
     case_price: PAY.caseRate,
     piece_percent: PAY.casePercent,
-    schedule_start: null
+    schedule_start: null,
+    workday_overrides: {}
   };
   function num(v, fallback = 0) {
     const n = typeof v === "number" ? v : parseFloat(String(v ?? "").replace(",", "."));
@@ -107,6 +108,8 @@
     return { from: `${key.slice(0, 7)}-01`, to: `${key.slice(0, 7)}-${String(daysInMonth).padStart(2, "0")}`, daysInMonth };
   }
   function isWorkDay(key, s) {
+    const override = s.workday_overrides?.[key];
+    if (typeof override === "boolean") return override;
     if (!s.schedule_start) return null;
     const diff = daysBetween(s.schedule_start, key);
     const idx = (diff % 4 + 4) % 4;
@@ -433,7 +436,8 @@
       holiday_pay: s.holidayPay,
       case_price: s.casePrice,
       piece_percent: s.percent,
-      schedule_start: s.scheduleStart
+      schedule_start: s.scheduleStart,
+      workday_overrides: state.extra.workdayOverrides
     };
   }
   function asRow(s, k = s.k) {
@@ -2058,7 +2062,7 @@
   }
 
   // src/app/config.js
-  var APP_VERSION = "1.19";
+  var APP_VERSION = "1.20";
   var CACHE_VERSION = "my-pay-v" + APP_VERSION;
 
   // src/app/backup.js

@@ -169,7 +169,8 @@ async function loadSettings(db: Db, userId: string): Promise<Settings> {
   const row = await db
     .one<Partial<Settings>>("settings", `user_id=eq.${userId}&select=base_pay,holiday_pay,case_price,piece_percent,schedule_start`)
 ;
-  return normalizeSettings(row ?? DEFAULT_SETTINGS);
+  const extra = await db.one<{ payload: { workdayOverrides?: unknown } }>("user_app_data", `user_id=eq.${userId}&select=payload`);
+  return normalizeSettings({ ...(row ?? DEFAULT_SETTINGS), workday_overrides: extra?.payload?.workdayOverrides });
 }
 
 async function loadMonth(db: Db, userId: string, key: string): Promise<ShiftRow[]> {

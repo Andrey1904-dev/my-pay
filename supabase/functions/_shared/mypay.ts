@@ -14,6 +14,7 @@ export interface Settings {
   case_price: number;
   piece_percent: number;
   schedule_start: string | null;
+  workday_overrides?: Record<string, boolean>;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -22,6 +23,7 @@ export const DEFAULT_SETTINGS: Settings = {
   case_price: PAY.caseRate,
   piece_percent: PAY.casePercent,
   schedule_start: null,
+  workday_overrides: {},
 };
 
 export interface ShiftRow {
@@ -94,6 +96,7 @@ export function normalizeSettings(raw: Partial<Record<keyof Settings, unknown>> 
     case_price: pick("case_price", 0),
     piece_percent: Math.min(100, pick("piece_percent", 0)),
     schedule_start: schedule,
+    workday_overrides: normalizeWorkdayOverrides(s.workday_overrides),
   };
 }
 
@@ -182,8 +185,18 @@ export function monthRange(key: string): { from: string; to: string; daysInMonth
   return { from: `${key.slice(0, 7)}-01`, to: `${key.slice(0, 7)}-${String(daysInMonth).padStart(2, "0")}`, daysInMonth };
 }
 
-/** График 2/2: два рабочих дня, два выходных, отсчёт от schedule_start. */
+/** Только валидные даты и явные boolean; старые записи без исключений работают как прежде. */
+export function normalizeWorkdayOverrides(raw: unknown): Record<string, boolean> {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  return Object.fromEntries(Object.entries(raw).filter(
+    (entry): entry is [string, boolean] => isDateKey(entry[0]) && typeof entry[1] === "boolean"
+  ));
+}
+
+/** График 2/2 с приоритетом явно отмеченного рабочего дня или выходного. */
 export function isWorkDay(key: string, s: Settings): boolean | null {
+  const override = s.workday_overrides?.[key];
+  if (typeof override === "boolean") return override;
   if (!s.schedule_start) return null;
   const diff = daysBetween(s.schedule_start, key);
   const idx = ((diff % 4) + 4) % 4;

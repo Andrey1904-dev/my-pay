@@ -8,7 +8,7 @@ import { newShift, bonusOf, isWorkDay, explainShift, piecePay, reviseShift, roun
 function rates() {
   const s = state.settings;
   return { base_pay: s.basePay, holiday_pay: s.holidayPay, case_price: s.casePrice,
-    piece_percent: s.percent, schedule_start: s.scheduleStart };
+    piece_percent: s.percent, schedule_start: s.scheduleStart, workday_overrides: state.extra.workdayOverrides };
 }
 export function asRow(s, k = s.k) {
   return { work_date: k, cases: s.cases, is_holiday: s.holiday, base_pay: s.base,
